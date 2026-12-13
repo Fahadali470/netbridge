@@ -1,6 +1,6 @@
 # NetBridge Network Protocol v1
 
-Status: framing, envelope, hello handshake, heartbeat and discovery packets implemented and tested in Python (`net/protocol.py`, `net/session.py`, `net/node.py`, `discovery/`). Kotlin implementation not started. Bodies for pairing, file, clipboard and info messages are not yet specified.
+Status: framing, envelope, hello handshake, heartbeat and discovery packets implemented and tested in Python (`net/protocol.py`, `net/session.py`, `net/node.py`, `discovery/`). Kotlin implementation not started. Pairing messages are implemented; file, clipboard and info message bodies are not yet specified.
 
 ## Framing
 
@@ -59,6 +59,24 @@ Per connection, per direction: `seq` must strictly increase from 0, `ts` must be
 - mDNS: service `_netbridge._tcp.local.`, instance `nb-<device_id[:12]>`, TXT keys device_id, name, os, device_type, app_version, SRV port.
 - Discovery data is an unauthenticated hint only. Identity is proven by the pinned TLS handshake.
 
+## Pairing (separate listener, pairing-mode TLS)
+
+Pairing runs on its own port, only while the user has opened pairing mode. TLS is used for encryption, but neither side authenticates the other at TLS level; trust comes from users comparing a 6-digit code. Only one pairing runs at a time; total time limit 120 s.
+
+```
+C -> S  pair_request  {stage:"init",   commit, cert_pem, name, os, device_type, app_version}
+S -> C  pair_response {stage:"offer",  nonce, cert_pem, name, os, device_type, app_version}
+C -> S  pair_request  {stage:"reveal", nonce}
+        both sides show SAS; each user compares and decides
+either  {stage:"confirm"} or {stage:"reject"} (pair_request from C, pair_response from S)
+```
+
+- `commit` = SHA-256 of `nb-pair-commit|<nonce_c>|<fp_c>` (hex). The server checks the revealed nonce against it, so neither side can pick its nonce after seeing the other's (stops grinding the 6-digit code).
+- `nonce` is 32 hex chars. `cert_pem` is at most 4096 bytes and must parse; the peer's `device_id` is computed from it, never taken from the message.
+- The client requires the cert in `offer` to equal the cert it saw in the TLS handshake.
+- SAS = first 4 bytes of SHA-256(`netbridge-sas-v1|` + sorted `fp:nonce` pairs) mod 10^6, zero padded.
+- A side trusts the peer only after its own user confirmed and the peer's `confirm` arrived. Either `reject` aborts.
+
 ## Planned (not yet specified or implemented)
 
-Pairing wire messages, file transfer sequence, clipboard/info/notify bodies, Kotlin implementation and shared test vectors.
+File transfer sequence, clipboard/info/notify bodies, Kotlin implementation and shared test vectors.

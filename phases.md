@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 21
-- Current active phase: Phase 5 — Local Network Discovery (desktop side); Phases 1.2, 3.1, 4.3 still open
-- Current active subphase: 5.1 Desktop Discovery
+- Completed tasks: 22
+- Current active phase: Phase 6 — Device Management and Pairing (data layer); Phases 1.2, 3.1, 5.3 still open
+- Current active subphase: 6.1 Data and Logic
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -81,7 +81,7 @@
 - [ ] Connection timeouts and rate limiting. (Progress: idle/handshake timeouts and UDP rate limit tested; TCP accept rate limiting not done.)
 
 ### 4.3 Pairing
-- [ ] Explicit pairing with user confirmation and short verification code. (Progress: SAS + session logic tested; wire messages and UI not done.)
+- [x] Explicit pairing with user confirmation and short verification code. (Wire protocol and CLI prompt tested; GUI dialog is Phase 6.2.)
 - [x] Pairing expiry.
 - [x] Unknown devices have zero access.
 - [x] Security unit tests (unknown device, expired pairing, replay, malformed data).
@@ -108,7 +108,7 @@
 ## Phase 6 — Device Management and Pairing
 
 ### 6.1 Data and Logic
-- [ ] Device model and storage (paired, blocked, trusted).
+- [ ] Device model and storage (paired, blocked, trusted). (Progress: JSON TrustStore with add/remove/block tested; SQLite storage pending.)
 - [ ] Rename locally, remove, block, unblock.
 - [ ] Per-device permissions (files, clipboard, info).
 - [ ] Connection history and last-active time.
@@ -146,7 +146,7 @@
 - [ ] Verify on a real phone.
 
 ## Phase 10 — Cross-Platform Device Interoperability
-- [ ] Linux↔Linux pairing and messaging.
+- [ ] Linux↔Linux pairing and messaging. (Progress: pairing and pinned session tested between separate processes on one machine via CLI; not yet on two machines.)
 - [ ] Linux↔Windows pairing and messaging.
 - [ ] Linux↔Android pairing and messaging.
 - [ ] Windows↔Android pairing and messaging.

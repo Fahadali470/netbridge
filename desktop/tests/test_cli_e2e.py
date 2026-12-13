@@ -1,0 +1,75 @@
+"""End-to-end: three real OS processes (two pairing, then a pinned session) through the CLI."""
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+PY = sys.executable
+ENV = {**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(__file__))}
+
+
+def spawn(data_dir, name, *args):
+    return subprocess.Popen([PY, "-m", "netbridge.cli", "--data-dir", str(data_dir), "--name", name, *args],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, env=ENV, bufsize=1)
+
+
+class Reader:
+    def __init__(self, proc):
+        self.proc, self.lines = proc, []
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        for line in self.proc.stdout:
+            self.lines.append(line.rstrip())
+
+    def wait_for(self, pattern, timeout=15):
+        end = time.time() + timeout
+        while time.time() < end:
+            for l in self.lines:
+                m = re.search(pattern, l)
+                if m:
+                    return m
+            time.sleep(0.05)
+        raise AssertionError(f"timeout waiting for {pattern!r}; got {self.lines}")
+
+
+def test_pair_then_ping_via_cli(tmp_path):
+    da, db = tmp_path / "a", tmp_path / "b"
+    ida = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(da), "--name", "A", "id"],
+                         capture_output=True, text=True, env=ENV).stdout.strip()
+    assert len(ida) == 64
+    listener = spawn(da, "A", "pair-listen", "--host", "127.0.0.1", "--timeout", "30")
+    rl = Reader(listener)
+    port = rl.wait_for(r"PAIRING_PORT (\d+)").group(1)
+    pairer = spawn(db, "B", "pair", "127.0.0.1", port, "--timeout", "30")
+    rp = Reader(pairer)
+    sas_a = rl.wait_for(r"SAS (\d{6})").group(1)
+    sas_b = rp.wait_for(r"SAS (\d{6})").group(1)
+    assert sas_a == sas_b
+    listener.stdin.write("y\n"); listener.stdin.flush()
+    pairer.stdin.write("y\n"); pairer.stdin.flush()
+    rl.wait_for(r"PAIRED "); rp.wait_for(r"PAIRED ")
+    assert pairer.wait(10) == 0
+    listener.terminate(); listener.wait(5)
+
+    devs = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "devices"],
+                          capture_output=True, text=True, env=ENV).stdout
+    assert ida in devs
+    # B's identity persisted on disk by pairing; A must trust B in a fresh process too
+    srv = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0",
+                "--udp-target", "127.0.0.1:9", "--duration", "20")
+    rs = Reader(srv)
+    lport = rs.wait_for(r"LISTENING (\d+)").group(1)
+    res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "ping",
+                          "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
+    assert re.search(r"RTT [\d.]+ ms peer=A", res.stdout), res.stdout + res.stderr
+    rs.wait_for(r"SESSION B ")
+    srv.terminate(); srv.wait(5)
+
+    # an unpaired third process must be refused
+    res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(tmp_path / "c"), "--name", "C", "ping",
+                          "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
+    assert "UNKNOWN_DEVICE" in res.stdout
