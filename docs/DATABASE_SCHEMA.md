@@ -19,7 +19,7 @@ permissions (device_id FK cascade, perm, allowed 0/1), PK (device_id, perm)
 - `has_permission()` is false for unknown devices, blocked devices, unknown names and anything not granted.
 
 connection_history (id, device_id FK cascade, ts, event, ip, detail), index on (device_id, ts)
-- Events recorded so far: paired, blocked, unblocked, permission, connected, disconnected.
+- Events recorded so far: paired, blocked, unblocked, permission, connected, disconnected, and (CLI listener/sender) file_sent_* / file_received_* with the state (done, failed, cancelled, rejected) and the file name in `detail`. A dedicated transfers table is not created yet.
 
 Removing a device deletes its permissions and history. The Phase 4 `trust.json` is imported once (verified against
 certificate fingerprints) and renamed to `trust.json.imported`.

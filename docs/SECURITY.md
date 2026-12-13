@@ -14,9 +14,12 @@ Status: Phase 4/5 foundation, desktop (Python) only. Android side not implemente
 - Session layer (tested): untrusted or blocked certs rejected; hello `device_id` must match the TLS certificate; version mismatch rejected; first message must be hello; replayed or garbage frames close the session; idle and handshake timeouts.
 - Trust can be added to a live listener. Blocking is enforced by an app-level fingerprint check after the TLS handshake.
 
+- File transfer (tested): receiver-side sanitization of names, no overwrite, temp files in a private directory with atomic hard-link finalize and fsync, SHA-256 and size verification before a file appears, hostile-sender cases (wrong hash, extra data, wrong offset, short upload, invalid or duplicate offers, stray data) all rejected without leaving files, permission `files` and the accept prompt checked before any byte is stored, free-space check, partial files deleted on cancel, disconnect or disk error.
+
 ## Not done yet
 
-- Permissions are stored and checkable but no feature enforces them yet.
+- Only the `files` permission is enforced so far (clipboard and info are not built).
+- File transfer: no resume, no per-device disk quota, no scanning of received files; the receive prompt shows the sanitized name and size only.
 
 - OS keyring / Android Keystore key storage (key is a 0600 file for now).
 - TCP accept rate limiting; per-device connection limits.

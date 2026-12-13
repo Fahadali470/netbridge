@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 34
+- Completed tasks: 42
 - Current active phase: Phase 11 — File Transfer Engine (next); Phase 1 complete; open items in Phases 3.1, 3.2, 5.3, 6.2
-- Current active subphase: 11.1 Core
+- Current active subphase: 11.2 Features (resume, folders, queue, history table)
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -156,24 +156,24 @@
 ## Phase 11 — File Transfer Engine
 
 ### 11.1 Core
-- [ ] Chunked sender/receiver, no full-file memory loading.
-- [ ] Transfer authorization and receive confirmation.
-- [ ] Path validation and sanitization; overwrite protection / collision handling.
-- [ ] Secure temp files and atomic finalize.
-- [ ] SHA-256 integrity verification.
-- [ ] Insufficient storage and disconnect handling.
+- [x] Chunked sender/receiver, no full-file memory loading. (64 MiB test: peak Python allocations 2.2 MB.)
+- [x] Transfer authorization and receive confirmation. (`files` permission check plus accept callback; CLI prompt or --auto-accept.)
+- [x] Path validation and sanitization; overwrite protection / collision handling.
+- [x] Secure temp files and atomic finalize. (0700 partial dir, 0600 files, symlinked dir refused, fsync, hard-link finalize.)
+- [x] SHA-256 integrity verification.
+- [x] Insufficient storage and disconnect handling.
 
 ### 11.2 Features
-- [ ] Single and multiple file send; folder send (desktop).
+- [ ] Single and multiple file send; folder send (desktop). (Progress: single and concurrent multi-file send tested; folders not done.)
 - [ ] Drag-and-drop and file dialog.
-- [ ] Progress, speed, ETA.
-- [ ] Cancel; pause/resume where supported.
-- [ ] Queue and concurrent transfers.
-- [ ] Transfer history; file size/type display.
-- [ ] Configurable download directory; completion notifications.
+- [x] Progress, speed, ETA. (Engine and CLI only; GUI display is Phase 19.)
+- [ ] Cancel; pause/resume where supported. (Progress: cancel from either side tested; pause/resume not done.)
+- [ ] Queue and concurrent transfers. (Progress: concurrent transfers in both directions tested; queue with limits/ordering not done.)
+- [ ] Transfer history; file size/type display. (Progress: in-memory history and DB connection events; no transfers table or UI.)
+- [ ] Configurable download directory; completion notifications. (Progress: CLI --download-dir; no settings UI or notifications.)
 
 ### 11.3 Tests
-- [ ] Unit and integration tests, large-file memory test, interruption test.
+- [x] Unit and integration tests, large-file memory test, interruption test. (names, engine, hostile-sender, CLI end-to-end.)
 
 ## Phase 12 — Advanced File Transfer
 - [ ] Transfer prioritization.

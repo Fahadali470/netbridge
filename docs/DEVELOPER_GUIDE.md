@@ -25,6 +25,22 @@ Compare the two codes; type `y` on both if equal. Then on A: `... listen` (print
 `... ping <A-ip> <port> <A-device-id>` (get the id from `... id` on A, or `... devices` on B).
 `... discover --duration 5` shows devices found by UDP broadcast. Allow the ports through the firewall if needed.
 
+## Sending files (CLI)
+
+On the receiving machine (prints `LISTENING <port>`; each offer asks `y/N` unless `--auto-accept`):
+
+```
+python -m netbridge.cli --data-dir ~/.nb --name A listen --download-dir ~/NetBridge
+```
+On the sending machine:
+
+```
+python -m netbridge.cli --data-dir ~/.nb --name B send <A-ip> <port> <A-device-id> file1 file2
+```
+The receiver needs the `files` permission for the sender (on by default after pairing; `perm ID files off` refuses).
+Files land in the download folder under a sanitized name and are never overwritten (`name (1).ext`).
+Partial data lives in `<download-dir>/.netbridge-partial` and is removed on failure or cancel.
+
 ## Managing paired devices (CLI)
 
 Use the full id or any prefix of 6+ characters.

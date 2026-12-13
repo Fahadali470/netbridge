@@ -26,19 +26,27 @@ State words: **Built** = implemented and tested on desktop in a sandbox (localho
 | Pair with explicit user approval; unknown devices get nothing | yes | yes | yes | Built (CLI prompt; GUI not built) |
 | Remove, block, unblock, trust management | yes | yes | yes | Built |
 | Connection history, last active, availability | yes | yes | yes | Partial (history for pair, block, permission, connect, disconnect; no availability statistics) |
-| Device-specific permissions | yes | yes | yes | Partial (stored, checkable; not enforced by features yet) |
+| Device-specific permissions | yes | yes | yes | Partial (stored; `files` enforced end to end, `clipboard` and `info` not built) |
 
 ## Module 3: Offline file sharing (Phases 11, 12)
 
+Engine built and tested on desktop (loopback, three-process CLI test); no GUI; Android not started.
+
 | Requirement | W | L | A | State |
 |---|---|---|---|---|
-| Send/receive files, several files, folders | yes | yes | files; folders limited by scoped storage | Not started |
-| Drag and drop, file dialog | yes | yes | picker only | Not started |
-| Progress, speed, ETA, queue, concurrent transfers, history | yes | yes | yes | Not started |
-| Pause/resume, cancel, interrupted-transfer recovery | yes | yes | yes (foreground service limits) | Not started |
-| Chunked transfer without loading whole files, integrity check, collision handling | yes | yes | yes | Not started (binary frames and shared name rules are defined) |
-| Configurable download folder, receive confirmation, completion notifications | yes | yes | folder via SAF | Not started |
-| Authorization, path validation, storage-full and disconnect handling | yes | yes | yes | Not started |
+| Send and receive a file | yes | yes | yes | Built (engine + CLI `send` / `listen`) |
+| Send several files | yes | yes | yes | Partial (concurrent and sequential sends work; no queue or ordering) |
+| Send folders | yes | yes | limited | Not started |
+| Drag and drop, file dialog | yes | yes | picker only | Not started (needs GUI) |
+| Progress, speed, ETA | yes | yes | yes | Engine and CLI built; GUI display pending |
+| Cancel | yes | yes | yes | Built |
+| Pause and resume, recovery of interrupted transfers | yes | yes | yes (foreground service limits) | Not started (partial files are deleted today) |
+| Transfer queue, priorities, bandwidth limit, retry | yes | yes | yes | Not started |
+| Transfer history | yes | yes | yes | Partial (in-memory list plus connection-history events; no table or UI) |
+| Chunked transfer, bounded memory | yes | yes | yes | Built (64 MiB file: peak Python allocations 2.2 MB in the sandbox) |
+| SHA-256 verification, collision handling, no overwrite | yes | yes | yes | Built |
+| Configurable download folder, receive confirmation, notifications | yes | yes | folder via SAF | Partial (CLI option and prompt/auto-accept; no settings UI, no notifications) |
+| Authorization, path validation, storage-full and disconnect handling | yes | yes | yes | Built |
 
 ## Module 4: Universal clipboard (Phase 13)
 

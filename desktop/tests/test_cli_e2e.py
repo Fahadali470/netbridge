@@ -16,14 +16,33 @@ def spawn(data_dir, name, *args):
                             text=True, env=ENV, bufsize=1)
 
 
+def stop(proc):
+    """Terminate (if still running) and close every pipe so no file handles leak."""
+    if proc.poll() is None:
+        proc.terminate()
+    try:
+        proc.wait(5)
+    finally:
+        for f in (proc.stdin, proc.stdout):
+            if f:
+                try:
+                    f.close()
+                except OSError:
+                    pass
+
+
 class Reader:
     def __init__(self, proc):
         self.proc, self.lines = proc, []
-        threading.Thread(target=self._run, daemon=True).start()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
 
     def _run(self):
-        for line in self.proc.stdout:
-            self.lines.append(line.rstrip())
+        try:
+            for line in self.proc.stdout:
+                self.lines.append(line.rstrip())
+        except ValueError:      # pipe closed by stop()
+            pass
 
     def wait_for(self, pattern, timeout=15):
         end = time.time() + timeout
@@ -53,7 +72,7 @@ def test_pair_then_ping_via_cli(tmp_path):
     pairer.stdin.write("y\n"); pairer.stdin.flush()
     rl.wait_for(r"PAIRED "); rp.wait_for(r"PAIRED ")
     assert pairer.wait(10) == 0
-    listener.terminate(); listener.wait(5)
+    stop(pairer); stop(listener)
 
     devs = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "devices"],
                           capture_output=True, text=True, env=ENV).stdout
@@ -67,7 +86,7 @@ def test_pair_then_ping_via_cli(tmp_path):
                           "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
     assert re.search(r"RTT [\d.]+ ms peer=A", res.stdout), res.stdout + res.stderr
     rs.wait_for(r"SESSION B ")
-    srv.terminate(); srv.wait(5)
+    stop(srv)
 
     # an unpaired third process must be refused
     res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(tmp_path / "c"), "--name", "C", "ping",
@@ -101,3 +120,52 @@ def test_device_management_commands_and_legacy_import(tmp_path):
     assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "f" * 10).stdout
     assert "OK" in cli(d, "A", "remove", pid).stdout
     assert peer.device_id not in cli(d, "A", "devices").stdout
+
+
+def pair_via_cli(da, db):
+    """Pair data dirs da (listener, name A) and db (initiator, name B) through the CLI. Returns A's device id."""
+    ida = cli(da, "A", "id").stdout.strip()
+    listener = spawn(da, "A", "pair-listen", "--host", "127.0.0.1", "--timeout", "30")
+    rl = Reader(listener)
+    port = rl.wait_for(r"PAIRING_PORT (\d+)").group(1)
+    pairer = spawn(db, "B", "pair", "127.0.0.1", port, "--timeout", "30")
+    rp = Reader(pairer)
+    assert rl.wait_for(r"SAS (\d{6})").group(1) == rp.wait_for(r"SAS (\d{6})").group(1)
+    for p in (listener, pairer):
+        p.stdin.write("y\n"); p.stdin.flush()
+    rl.wait_for(r"PAIRED "); rp.wait_for(r"PAIRED ")
+    assert pairer.wait(10) == 0
+    stop(pairer); stop(listener)
+    return ida
+
+
+def test_send_file_via_cli_with_permission_enforcement(tmp_path):
+    import hashlib
+    da, db, dl = tmp_path / "a", tmp_path / "b", tmp_path / "downloads"
+    ida = pair_via_cli(da, db)
+    idb = cli(db, "B", "id").stdout.strip()
+    src = tmp_path / "photo.bin"; src.write_bytes(os.urandom(3 * 1024 * 1024 + 17))
+    srv = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0", "--udp-target", "127.0.0.1:9",
+                "--download-dir", str(dl), "--auto-accept", "--duration", "60")
+    rs = Reader(srv)
+    port = rs.wait_for(r"LISTENING (\d+)").group(1)
+    res = cli(db, "B", "send", "127.0.0.1", port, ida, str(src))
+    assert f"SENT photo.bin {src.stat().st_size}" in res.stdout, res.stdout + res.stderr
+    rs.wait_for(r"TRANSFER receive done photo.bin")
+    assert hashlib.sha256((dl / "photo.bin").read_bytes()).digest() == hashlib.sha256(src.read_bytes()).digest()
+    # same name again: never overwritten
+    assert "SENT" in cli(db, "B", "send", "127.0.0.1", port, ida, str(src)).stdout
+    rs.wait_for(r"TRANSFER receive done photo.bin")
+    time.sleep(0.2)
+    assert sorted(p.name for p in dl.iterdir() if p.is_file()) == ["photo (1).bin", "photo.bin"]
+    # A removes the files permission for B: the next offer is refused, nothing is written
+    assert "OK" in cli(da, "A", "perm", idb[:10], "files", "off").stdout
+    srv2 = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0", "--udp-target", "127.0.0.1:9",
+                 "--download-dir", str(dl), "--auto-accept", "--duration", "60")
+    stop(srv)
+    rs2 = Reader(srv2)
+    port2 = rs2.wait_for(r"LISTENING (\d+)").group(1)
+    res = cli(db, "B", "send", "127.0.0.1", port2, ida, str(src))
+    assert "SEND_FAILED photo.bin not_permitted" in res.stdout and res.returncode == 1, res.stdout
+    assert sorted(p.name for p in dl.iterdir() if p.is_file()) == ["photo (1).bin", "photo.bin"]
+    stop(srv2)

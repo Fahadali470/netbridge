@@ -22,6 +22,7 @@ from netbridge.discovery.registry import DeviceRegistry
 from netbridge.discovery.udp import UdpDiscovery
 from netbridge.net.node import APP_VERSION, Node
 from netbridge.net.pairing_flow import PairingError, PairingService
+from netbridge.transfer.engine import TRANSFER_TYPES, TransferError, TransferManager, TransferState
 from netbridge.security import identity as idm
 from netbridge.db.database import Database
 from netbridge.db.devices import DeviceError, DeviceStore, PERMISSIONS
@@ -69,6 +70,21 @@ def resolve_id(ts: DeviceStore, prefix: str) -> str | None:
     return m[0] if len(m) == 1 else None
 
 
+def make_reporter(ts: DeviceStore, fp: str):
+    last = {}
+
+    def report(st: TransferState) -> None:
+        if st.state in ("done", "failed", "cancelled", "rejected"):
+            out(f"TRANSFER {st.direction} {st.state} {st.name} {st.size} {st.error}".rstrip())
+            ts.record_event(fp, f"file_{'sent' if st.direction == 'send' else 'received'}_{st.state}", detail=st.name)
+        elif st.size and st.state == "active":
+            pct = st.bytes_done * 100 // st.size // 10 * 10
+            if last.get(st.transfer_id) != pct:
+                last[st.transfer_id] = pct
+                out(f"PROGRESS {st.direction} {st.name} {pct}% {st.speed / 1e6:.1f} MB/s")
+    return report
+
+
 def parse_target(s: str) -> tuple[str, int]:
     h, _, p = s.rpartition(":")
     return h, int(p)
@@ -95,9 +111,24 @@ async def cmd_listen(args, node: Node, ts: DeviceStore) -> int:
         ts.record_event(s.peer_fp, "connected")
         ts.touch(s.peer_fp, s.writer.get_extra_info("peername")[0])
 
-        async def hm(_, m):
-            out(f"MESSAGE {m.type} {m.body}")
-        reason = await s.run(hm, heartbeat=None)
+        async def decide(info: dict) -> bool:
+            if args.auto_accept:
+                return True
+            out(f"OFFER {info['name']} {info['size']} bytes from {info['peer'].get('name')}. Accept? [y/N]")
+            return await ask("")
+        mgr = TransferManager(s, Path(args.download_dir).expanduser(), decide,
+                              allowed=lambda: ts.has_permission(s.peer_fp, "files"),
+                              on_update=make_reporter(ts, s.peer_fp))
+
+        async def hm(sess, m):
+            if m.type in TRANSFER_TYPES:
+                await mgr.on_message(sess, m)
+            else:
+                out(f"MESSAGE {m.type} {m.body}")
+        try:
+            reason = await s.run(hm, mgr.on_data, heartbeat=None)
+        finally:
+            mgr.abort_all()
         ts.record_event(s.peer_fp, "disconnected", detail=reason)
         out(f"SESSION_CLOSED {reason}")
     node.on_session = on_sess
@@ -188,6 +219,31 @@ async def main_async(args) -> int:
         out(f"RTT {sess.rtt_ms:.2f} ms peer={sess.peer_info['name']}" if sess.rtt_ms is not None else "NO_RTT")
         await sess.close(); await task
         return 0
+    if args.cmd == "send":
+        fp = resolve_id(ts, args.device_id)
+        if fp is None:
+            out("UNKNOWN_DEVICE (pair first)")
+            return 2
+        sess = await node.connect(args.host, args.port, ts.pem(fp))
+
+        async def refuse(info: dict) -> bool:
+            return False                      # the send command does not receive files
+        mgr = TransferManager(sess, Path(args.data_dir).expanduser() / "downloads", refuse, on_update=make_reporter(ts, fp))
+        task = asyncio.create_task(sess.run(mgr.on_message, mgr.on_data, heartbeat=None))
+        rc = 0
+        try:
+            for f in args.files:
+                try:
+                    st = await mgr.send_file(f)
+                    out(f"SENT {st.name} {st.size}")
+                except TransferError as e:
+                    out(f"SEND_FAILED {Path(f).name} {e}")
+                    rc = 1
+        finally:
+            await sess.close()
+            await asyncio.gather(task, return_exceptions=True)
+            mgr.abort_all()
+        return rc
     if args.cmd == "discover":
         reg = DeviceRegistry(node.identity.device_id)
         reg.listeners.append(lambda k, d: out(f"DEVICE {k} {d.name} {d.os} {d.ip}:{d.port}"))
@@ -222,6 +278,8 @@ def main(argv=None) -> int:
     s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("--timeout", type=float, default=120)
     s = sub.add_parser("ping")
     s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("device_id")
+    s = sub.add_parser("send")
+    s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("device_id"); s.add_argument("files", nargs="+")
     s = sub.add_parser("discover")
     s.add_argument("--duration", type=float, default=5)
     s = sub.add_parser("listen")
@@ -231,6 +289,9 @@ def main(argv=None) -> int:
     s.add_argument("--udp-target", action="append", default=[], help="HOST:PORT, repeatable (default: broadcast)")
     s.add_argument("--interval", type=float, default=5.0); s.add_argument("--ttl", type=float, default=15.0)
     s.add_argument("--no-mdns", action="store_true"); s.add_argument("--advertise-ip")
+    s.add_argument("--download-dir", default="~/NetBridge")
+    s.add_argument("--auto-accept", action="store_true",
+                   help="accept every file offered by a paired device that has the files permission (no prompt)")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     try:

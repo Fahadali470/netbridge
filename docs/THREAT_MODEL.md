@@ -33,10 +33,10 @@ nation-state level attacks, and a paired user who is simply untrustworthy with t
 | 6 | Malformed or oversized input | strict validation, 1 MiB control / 8 MiB data frame limits, connection closed on violation | built, tested; fuzzing planned (Phase 21) |
 | 7 | Discovery spoofing or flooding | packets are hints only; per-IP rate limit; strict field validation | built, tested (registry capped at 512 entries) |
 | 8 | Pairing window abuse | pairing listener only while opened, 120 s limit, one pairing at a time, stalled peers time out | built, tested; the GUI must open it only on explicit user action |
-| 9 | Malicious paired device | per-device permissions with least-privilege defaults, block, remove; receive confirmation | permissions and block built; enforcement in features pending |
-| 10 | Path traversal or overwrite via file names | receiver sanitizes names, never uses sender paths, no overwrite without a new name, writes to temp then atomic rename | planned (Phase 11) |
-| 11 | Malicious file content | never auto-open or execute, size and free-space checks, integrity hash | planned (Phase 11) |
-| 12 | Resource exhaustion | handshake and idle timeouts, UDP rate limit | partly built; TCP accept limits and per-device session caps planned |
+| 9 | Malicious paired device | per-device permissions with least-privilege defaults, block, remove; receive confirmation | built; `files` permission enforced and tested end to end, `clipboard` and `info` enforcement pending |
+| 10 | Path traversal or overwrite via file names | receiver sanitizes names (separators, reserved names, bidi controls, length), never uses sender paths, never overwrites (hard-link finalize, case-insensitive), temp in a 0700 directory, symlinked partial dir refused | built, tested |
+| 11 | Malicious file content | never auto-opened or executed; size limit, free-space check and SHA-256 check before a file appears; one-at-a-time accept prompt | built, tested; no content scanning (out of scope) |
+| 12 | Resource exhaustion | handshake and idle timeouts, UDP rate limit, max 8 incoming transfers per session, bounded in-flight data, registry cap | partly built; TCP accept limits, per-device session caps and per-device disk quotas planned |
 | 13 | Clipboard data leakage | clipboard permission off by default, size limit, sensitive-content handling, user-triggered on Android | planned (Phase 13) |
 | 14 | Stolen private key or device | key file 0600; OS keyring / Android Keystore | keyring planned; no remote revocation (must remove device on each peer) |
 | 15 | Other local user or malware reads key or database | file permissions on the data directory | partial; same-user malware is out of scope; database not encrypted |

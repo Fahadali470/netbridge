@@ -1,6 +1,6 @@
 # NetBridge Network Protocol v1
 
-Status: framing, envelope, hello handshake, heartbeat and discovery packets implemented and tested in Python (`net/protocol.py`, `net/session.py`, `net/node.py`, `discovery/`). Kotlin implementation not started. Pairing messages are implemented; file, clipboard and info message bodies are not yet specified.
+Status: framing, envelope, hello handshake, heartbeat and discovery packets implemented and tested in Python (`net/protocol.py`, `net/session.py`, `net/node.py`, `discovery/`). Kotlin implementation not started. Pairing and single-file transfer are implemented; clipboard, info and notify bodies are not yet specified.
 
 ## Framing
 
@@ -77,6 +77,25 @@ either  {stage:"confirm"} or {stage:"reject"} (pair_request from C, pair_respons
 - SAS = first 4 bytes of SHA-256(`netbridge-sas-v1|` + sorted `fp:nonce` pairs) mod 10^6, zero padded.
 - A side trusts the peer only after its own user confirmed and the peer's `confirm` arrived. Either `reject` aborts.
 
+## File transfer (one file per transfer; implemented in `transfer/engine.py`)
+
+```
+sender   file_offer      {transfer_id, name, size}          transfer_id = lowercase UUID, size 0..2^53-1, name <= 1024 chars
+receiver file_accept     {transfer_id}   or   file_reject {transfer_id, reason}
+sender   data frames     [16-byte transfer id][u64 big-endian offset][chunk bytes]   (kind 1)
+receiver file_chunk_ack  {transfer_id, offset}              offset = bytes received so far
+sender   file_complete   {transfer_id, size, sha256}        after the last chunk
+receiver file_complete   {transfer_id, ok, error?}          final verdict
+either   file_cancel     {transfer_id, reason}
+```
+
+- Chunk size is chosen by the sender (default 256 KiB, allowed 1 KiB to 4 MiB). The sender keeps at most 16 unacknowledged chunks in flight (flow control, bounded memory).
+- Offsets must be strictly sequential. A wrong offset, more data than declared, or a size/hash mismatch aborts the transfer and deletes the partial file (`file_cancel` reason `protocol_violation`, or `file_complete` with `ok:false` and error `size_mismatch` / `hash_mismatch`).
+- Reject reasons: `invalid_offer`, `not_permitted`, `too_many_transfers`, `insufficient_storage`, `declined`, `no_response`, `storage_error`.
+- The receiver ignores `name` paths: it keeps only the last component, sanitizes it (shared rules in CROSS_PLATFORM.md) and picks a free name without overwriting. The offer carries no directory structure yet.
+- Several transfers can run at once on one session; each is identified by its `transfer_id`.
+- Not implemented: resume after a lost connection (partial files are deleted), pause, folders, priorities, bandwidth limits.
+
 ## Planned (not yet specified or implemented)
 
-File transfer sequence, clipboard/info/notify bodies, Kotlin implementation and shared test vectors.
+Clipboard/info/notify bodies, file resume, folders, Kotlin implementation (shared vectors exist for framing, SAS, commit and fingerprint only).
