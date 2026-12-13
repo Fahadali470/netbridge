@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 7
-- Current active phase: Phase 1 — Requirements and Architecture (Phase 3 protocol framing started early)
-- Current active subphase: 1.1 Architecture Design
+- Completed tasks: 15
+- Current active phase: Phase 4 — Security Foundation (desktop side); Phase 1.2 and 3.1 still open
+- Current active subphase: 4.3 Pairing (wire messages)
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -70,21 +70,21 @@
 ## Phase 4 — Security Foundation and Device Identity
 
 ### 4.1 Identity and Keys
-- [ ] Generate per-device identity keypair/certificate on first run.
-- [ ] Secure key storage (OS keyring / Android Keystore).
-- [ ] Stable device ID derived from public key.
+- [x] Generate per-device identity keypair/certificate on first run.
+- [ ] Secure key storage (OS keyring / Android Keystore). (Progress: 0600 key file on desktop only.)
+- [x] Stable device ID derived from public key. (Note: derived from SHA-256 of the certificate DER.)
 
 ### 4.2 Transport Security
-- [ ] TLS server and client with mutual authentication.
-- [ ] Certificate pinning against paired devices.
-- [ ] Replay protection (nonces/timestamps/sequence numbers).
-- [ ] Connection timeouts and rate limiting.
+- [x] TLS server and client with mutual authentication.
+- [x] Certificate pinning against paired devices.
+- [x] Replay protection (nonces/timestamps/sequence numbers).
+- [ ] Connection timeouts and rate limiting. (Progress: TokenBucket helper tested; timeouts and wiring not done.)
 
 ### 4.3 Pairing
-- [ ] Explicit pairing with user confirmation and short verification code.
-- [ ] Pairing expiry.
-- [ ] Unknown devices have zero access.
-- [ ] Security unit tests (unknown device, expired pairing, replay, malformed data).
+- [ ] Explicit pairing with user confirmation and short verification code. (Progress: SAS + session logic tested; wire messages and UI not done.)
+- [x] Pairing expiry.
+- [x] Unknown devices have zero access.
+- [x] Security unit tests (unknown device, expired pairing, replay, malformed data).
 
 ## Phase 5 — Local Network Discovery
 
