@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 15
-- Current active phase: Phase 4 — Security Foundation (desktop side); Phase 1.2 and 3.1 still open
-- Current active subphase: 4.3 Pairing (wire messages)
+- Completed tasks: 21
+- Current active phase: Phase 5 — Local Network Discovery (desktop side); Phases 1.2, 3.1, 4.3 still open
+- Current active subphase: 5.1 Desktop Discovery
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -56,10 +56,10 @@
 
 ### 3.1 Specification
 - [ ] Write docs/NETWORK_PROTOCOL.md (framing, message types, versioning, errors).
-- [ ] Define connection lifecycle and heartbeat.
+- [x] Define connection lifecycle and heartbeat.
 - [ ] Define file transfer sub-protocol (offer, accept, chunk, ack, resume, verify, cancel).
 - [ ] Define clipboard, device-info, notification messages.
-- [ ] Define version negotiation and compatibility rules.
+- [x] Define version negotiation and compatibility rules.
 
 ### 3.2 Implementation
 - [x] Python protocol library (encode/decode, validation, size limits).
@@ -78,7 +78,7 @@
 - [x] TLS server and client with mutual authentication.
 - [x] Certificate pinning against paired devices.
 - [x] Replay protection (nonces/timestamps/sequence numbers).
-- [ ] Connection timeouts and rate limiting. (Progress: TokenBucket helper tested; timeouts and wiring not done.)
+- [ ] Connection timeouts and rate limiting. (Progress: idle/handshake timeouts and UDP rate limit tested; TCP accept rate limiting not done.)
 
 ### 4.3 Pairing
 - [ ] Explicit pairing with user confirmation and short verification code. (Progress: SAS + session logic tested; wire messages and UI not done.)
@@ -89,11 +89,11 @@
 ## Phase 5 — Local Network Discovery
 
 ### 5.1 Desktop Discovery
-- [ ] mDNS/DNS-SD advertise and browse (Python).
-- [ ] UDP broadcast/multicast fallback.
-- [ ] Deduplication by device ID; handle IP changes.
-- [ ] New/lost device events, last-seen tracking.
-- [ ] Manual refresh and manual connect by IP:port.
+- [x] mDNS/DNS-SD advertise and browse (Python). (Tested on loopback only, two instances in one process.)
+- [ ] UDP broadcast/multicast fallback. (Progress: UDP announce/query/reply tested over unicast on loopback; real broadcast/multicast not verified.)
+- [x] Deduplication by device ID; handle IP changes.
+- [x] New/lost device events, last-seen tracking.
+- [x] Manual refresh and manual connect by IP:port.
 
 ### 5.2 Android Discovery
 - [ ] NsdManager advertise/browse.
@@ -101,7 +101,7 @@
 - [ ] Manual connect.
 
 ### 5.3 Verification
-- [ ] Linux↔Linux discovery test.
+- [ ] Linux↔Linux discovery test. (Progress: same-machine loopback only; needs two real machines.)
 - [ ] Measure discovery time.
 - [ ] Discovery troubleshooting notes.
 

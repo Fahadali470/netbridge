@@ -1,6 +1,6 @@
 # NetBridge Network Protocol v1
 
-Status: framing and envelope implemented and tested in Python (`desktop/netbridge/net/protocol.py`). Kotlin implementation not started. Message bodies per type are not yet specified.
+Status: framing, envelope, hello handshake, heartbeat and discovery packets implemented and tested in Python (`net/protocol.py`, `net/session.py`, `net/node.py`, `discovery/`). Kotlin implementation not started. Bodies for pairing, file, clipboard and info messages are not yet specified.
 
 ## Framing
 
@@ -26,6 +26,39 @@ Limits: control frames <= 1 MiB, data frames <= 8 MiB + 1. Unknown kind, N = 0, 
 
 Any missing field, wrong type, bool-as-int, unknown type, unsupported version, or invalid JSON is a protocol error.
 
+## Connection lifecycle
+
+1. TCP + TLS 1.3 handshake, mutual authentication, both sides pinned to paired certificates (docs/SECURITY.md). The listener drops connections whose certificate is not paired or is blocked.
+2. Client sends `hello`; server checks it and replies `hello_ack` (or `error` and closes).
+3. Normal traffic. Either side may send `ping`; the receiver answers `pong` echoing `body.t`. RTT = now - t.
+4. Close on peer close, idle timeout (default 30 s without any frame), protocol error, or replay violation.
+
+`hello` / `hello_ack` body:
+
+```json
+{"device_id":"<64 hex>","name":"Laptop","os":"linux","device_type":"desktop",
+ "app_version":"0.1.0","versions":[1]}
+```
+`hello_ack` also carries `"version": <chosen>`. Rules:
+- `device_id` must equal the SHA-256 of the TLS peer certificate. Mismatch is rejected (prevents claiming another identity).
+- `versions` is a non-empty int list. The highest common version is used; no overlap gives `error` and close.
+- Strings are at most 128 characters. The first message must be `hello`; anything else closes the session.
+- Handshake timeout: 10 s.
+
+`error` body: `{"code": "...", "message": "..."}`.
+
+## Replay protection
+
+Per connection, per direction: `seq` must strictly increase from 0, `ts` must be within 60 s of local time, and `id` must not repeat (last 4096 kept). A violation closes the session. Data frames rely on TLS ordering.
+
+## Discovery packets (UDP, default port 47831, <= 1024 bytes JSON)
+
+- announce: `{"nb":1,"t":"announce","device_id","name","os","device_type","app_version","port"}`
+- query: `{"nb":1,"t":"query"}`; receivers reply with a unicast announce to the sender.
+- Sent periodically to configured targets (default broadcast). Receivers rate-limit per source IP (5/s, burst 20).
+- mDNS: service `_netbridge._tcp.local.`, instance `nb-<device_id[:12]>`, TXT keys device_id, name, os, device_type, app_version, SRV port.
+- Discovery data is an unauthenticated hint only. Identity is proven by the pinned TLS handshake.
+
 ## Planned (not yet specified or implemented)
 
-Connection lifecycle and hello/version negotiation, TLS pinning, pairing, replay protection using `seq`/`ts`/`id`, heartbeat interval, file transfer sequence, discovery records.
+Pairing wire messages, file transfer sequence, clipboard/info/notify bodies, Kotlin implementation and shared test vectors.
