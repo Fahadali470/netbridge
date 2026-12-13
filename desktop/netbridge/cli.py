@@ -78,8 +78,9 @@ async def cmd_listen(args, node: Node, ts: DeviceStore) -> int:
     port = await node.start(args.host, args.port)
     out(f"LISTENING {port}")
     reg = DeviceRegistry(node.identity.device_id, ttl=args.ttl)
-    reg.listeners.append(lambda k, d: out(f"DEVICE {k} {d.name} {d.ip}:{d.port} online={d.online}"))
-    ann = Announce(node.identity.device_id, node.name, node.os_name, node.device_type, APP_VERSION, port)
+    reg.listeners.append(lambda k, d: out(f"DEVICE {k} {d.name} host={d.hostname or '-'} {d.ip}:{d.port} online={d.online}"))
+    ann = Announce(node.identity.device_id, node.name, node.os_name, node.device_type, APP_VERSION, port,
+                   socket.gethostname()[:64])
     udp = UdpDiscovery(reg, ann, listen_port=args.udp_port, interval=args.interval,
                        targets=[parse_target(t) for t in args.udp_target] or None)
     out(f"DISCOVERY udp={await udp.start()}")

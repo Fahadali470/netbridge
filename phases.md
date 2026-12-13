@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 27
-- Current active phase: Phase 6 — Device Management and Pairing (data layer); Phases 1.2, 3.1, 5.3 still open
-- Current active subphase: 6.2 UI (desktop GUI not started); next engine work: Phase 11 file transfer
+- Completed tasks: 34
+- Current active phase: Phase 11 — File Transfer Engine (next); Phase 1 complete; open items in Phases 3.1, 3.2, 5.3, 6.2
+- Current active subphase: 11.1 Core
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -22,16 +22,16 @@
 ### 1.1 Architecture Design
 - [x] Define overall architecture (core / platform adapters / net / discovery / transfer / clipboard / monitor / db / security / ui).
 - [x] Define versioned application protocol (message format, framing, versions).
-- [ ] Define device identity and pairing model.
-- [ ] Design SQLite schema and migration strategy.
-- [ ] Define cross-platform compatibility strategy (shared protocol spec, platform adapters).
-- [ ] Record architectural decisions (ADRs) with alternatives considered.
-- [x] Create architecture diagrams in docs/ARCHITECTURE.md.
+- [x] Define device identity and pairing model. (docs/IDENTITY_AND_PAIRING.md)
+- [x] Design SQLite schema and migration strategy. (docs/DATABASE_SCHEMA.md, ADR 0006; schema v1 implemented)
+- [x] Define cross-platform compatibility strategy (shared protocol spec, platform adapters). (docs/CROSS_PLATFORM.md)
+- [x] Record architectural decisions (ADRs) with alternatives considered. (docs/adr/0001 to 0007; 0007 is marked proposed)
+- [x] Create architecture diagrams in docs/ARCHITECTURE.md. (Mermaid diagrams; written without a renderer here, so check they display on GitHub.)
 
 ### 1.2 Requirements
-- [ ] Convert all 9 modules into a requirements checklist with platform constraints.
-- [ ] Document Android restrictions (clipboard, background, storage, notifications, battery).
-- [ ] Define threat model draft.
+- [x] Convert all 9 modules into a requirements checklist with platform constraints. (docs/REQUIREMENTS.md)
+- [x] Document Android restrictions (clipboard, background, storage, notifications, battery). (docs/ANDROID_CONSTRAINTS.md; clipboard, foreground-service and local-network items verified against developer.android.com, others marked unchecked)
+- [x] Define threat model draft. (docs/THREAT_MODEL.md)
 
 ## Phase 2 — Project Initialization and Development Environment
 
@@ -64,7 +64,7 @@
 ### 3.2 Implementation
 - [x] Python protocol library (encode/decode, validation, size limits).
 - [ ] Kotlin protocol library with identical behavior.
-- [ ] Shared test vectors used by both implementations.
+- [ ] Shared test vectors used by both implementations. (Progress: protocol/vectors/protocol_v1.json passes in Python; Kotlin not started.)
 - [x] Unit tests: valid, malformed, oversized, wrong-version messages.
 
 ## Phase 4 — Security Foundation and Device Identity

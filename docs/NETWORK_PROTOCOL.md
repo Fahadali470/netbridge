@@ -53,10 +53,10 @@ Per connection, per direction: `seq` must strictly increase from 0, `ts` must be
 
 ## Discovery packets (UDP, default port 47831, <= 1024 bytes JSON)
 
-- announce: `{"nb":1,"t":"announce","device_id","name","os","device_type","app_version","port"}`
+- announce: `{"nb":1,"t":"announce","device_id","name","os","device_type","app_version","port"}` plus optional `"hostname"` (at most 64 chars, no control characters)
 - query: `{"nb":1,"t":"query"}`; receivers reply with a unicast announce to the sender.
 - Sent periodically to configured targets (default broadcast). Receivers rate-limit per source IP (5/s, burst 20).
-- mDNS: service `_netbridge._tcp.local.`, instance `nb-<device_id[:12]>`, TXT keys device_id, name, os, device_type, app_version, SRV port.
+- mDNS: service `_netbridge._tcp.local.`, instance `nb-<device_id[:12]>`, TXT keys device_id, name, os, device_type, app_version, optional hostname; SRV port.
 - Discovery data is an unauthenticated hint only. Identity is proven by the pinned TLS handshake.
 
 ## Pairing (separate listener, pairing-mode TLS)

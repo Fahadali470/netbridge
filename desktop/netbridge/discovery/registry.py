@@ -17,6 +17,7 @@ class Device:
     app_version: str
     ip: str
     port: int
+    hostname: str = ""
     online: bool = True
     last_seen: float = 0.0
     sources: set[str] = field(default_factory=set)
@@ -27,8 +28,10 @@ Event = tuple[str, Device]  # ("found" | "updated" | "back" | "lost", device)
 
 
 class DeviceRegistry:
-    def __init__(self, own_id: str, ttl: float = 15.0, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, own_id: str, ttl: float = 15.0, clock: Callable[[], float] = time.monotonic,
+                 max_devices: int = 512):
         self.own_id, self.ttl, self._clock = own_id, ttl, clock
+        self.max_devices, self.rejected = max_devices, 0
         self._devices: dict[str, Device] = {}
         self.listeners: list[Callable[[str, Device], None]] = []
 
@@ -44,15 +47,18 @@ class DeviceRegistry:
         now = self._clock()
         dev = self._devices.get(ann.device_id)
         if dev is None:
+            if len(self._devices) >= self.max_devices:  # bound memory against spoofed floods
+                self.rejected += 1
+                return []
             dev = Device(ann.device_id, ann.name, ann.os, ann.device_type, ann.app_version,
-                         ip, ann.port, True, now, {source})
+                         ip, ann.port, ann.hostname, True, now, {source})
             self._devices[ann.device_id] = dev
             return self._emit([("found", dev)])
         events: list[Event] = []
-        changed = (dev.ip, dev.port, dev.name, dev.os, dev.app_version) != (ip, ann.port, ann.name, ann.os, ann.app_version)
+        changed = (dev.ip, dev.port, dev.name, dev.os, dev.app_version, dev.hostname) != (ip, ann.port, ann.name, ann.os, ann.app_version, ann.hostname)
         was_offline = not dev.online
         dev.ip, dev.port, dev.name, dev.os = ip, ann.port, ann.name, ann.os
-        dev.device_type, dev.app_version = ann.device_type, ann.app_version
+        dev.device_type, dev.app_version, dev.hostname = ann.device_type, ann.app_version, ann.hostname
         dev.online, dev.last_seen = True, now
         dev.sources.add(source)
         if was_offline:

@@ -1,0 +1,109 @@
+{
+ "description": "Shared NetBridge protocol v1 test vectors. Every implementation (Python, Kotlin) must produce the same results. Frames are hex of the full wire bytes (4-byte big-endian length, 1 kind byte, body). 'invalid' frames must be rejected with a protocol error.",
+ "valid": [
+  {
+   "name": "ping_empty_body",
+   "frame_hex": "00000067007b2276223a312c2274797065223a2270696e67222c226964223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c227473223a313736303030303030303030302c22736571223a302c22626f6479223a7b7d7d",
+   "expect": {
+    "kind": 0,
+    "type": "ping",
+    "id": "00000000-0000-4000-8000-000000000001",
+    "ts": 1760000000000,
+    "seq": 0,
+    "body": {}
+   }
+  },
+  {
+   "name": "notify_unicode_body",
+   "frame_hex": "0000008e007b2276223a312c2274797065223a226e6f74696679222c226964223a2230303030303030302d303030302d343030302d383030302d303030303030303030303031222c227473223a313736303030303030303030312c22736571223a372c22626f6479223a7b227469746c65223a2248656c6c6f20d985d8b1d8add8a8d8a720f09f93b1222c226e223a337d7d",
+   "expect": {
+    "kind": 0,
+    "type": "notify",
+    "id": "00000000-0000-4000-8000-000000000001",
+    "ts": 1760000000001,
+    "seq": 7,
+    "body": {
+     "title": "Hello مرحبا 📱",
+     "n": 3
+    }
+   }
+  },
+  {
+   "name": "data_frame",
+   "frame_hex": "0000000501000102ff",
+   "expect": {
+    "kind": 1,
+    "payload_hex": "000102ff"
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "name": "not_json",
+   "frame_hex": "00000009006e6f74206a736f6e"
+  },
+  {
+   "name": "json_array",
+   "frame_hex": "00000003005b5d"
+  },
+  {
+   "name": "unknown_type",
+   "frame_hex": "00000038007b2276223a312c2274797065223a226576696c222c226964223a2261222c227473223a312c22736571223a302c22626f6479223a7b7d7d"
+  },
+  {
+   "name": "future_version",
+   "frame_hex": "00000039007b2276223a39392c2274797065223a2270696e67222c226964223a2261222c227473223a312c22736571223a302c22626f6479223a7b7d7d"
+  },
+  {
+   "name": "version_is_bool",
+   "frame_hex": "0000003b007b2276223a747275652c2274797065223a2270696e67222c226964223a2261222c227473223a312c22736571223a302c22626f6479223a7b7d7d"
+  },
+  {
+   "name": "negative_seq",
+   "frame_hex": "00000039007b2276223a312c2274797065223a2270696e67222c226964223a2261222c227473223a312c22736571223a2d312c22626f6479223a7b7d7d"
+  },
+  {
+   "name": "body_not_object",
+   "frame_hex": "00000038007b2276223a312c2274797065223a2270696e67222c226964223a2261222c227473223a312c22736571223a302c22626f6479223a5b5d7d"
+  },
+  {
+   "name": "missing_id",
+   "frame_hex": "00000038007b2276223a20312c202274797065223a202270696e67222c20227473223a20312c2022736571223a20302c2022626f6479223a207b7d7d"
+  },
+  {
+   "name": "zero_length_frame",
+   "frame_hex": "0000000000"
+  },
+  {
+   "name": "unknown_frame_kind",
+   "frame_hex": "0000000109"
+  },
+  {
+   "name": "control_frame_over_1MiB",
+   "frame_hex": "0010000100"
+  }
+ ],
+ "sas": [
+  {
+   "fp_a": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fp_b": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "nonce_a": "11111111111111111111111111111111",
+   "nonce_b": "22222222222222222222222222222222",
+   "sas": "157080"
+  }
+ ],
+ "commit": [
+  {
+   "nonce": "33333333333333333333333333333333",
+   "fp": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "commit": "768827f531a5b1b65516ec89990dcd72edc60bda659167a49649db22629aeab7"
+  }
+ ],
+ "fingerprint": {
+  "cert_pem": "-----BEGIN CERTIFICATE-----\nMIIBlzCCATygAwIBAgIUG8zuvfNgstYjjyAOFDgZ9G8IbPYwCgYIKoZIzj0EAwIw\nGDEWMBQGA1UEAwwNbmV0YnJpZGdlLXZlYzAeFw0yNjEyMTMxNjQ0NTlaFw0zNjEy\nMTAxNjQ5NTlaMBgxFjAUBgNVBAMMDW5ldGJyaWRnZS12ZWMwWTATBgcqhkjOPQIB\nBggqhkjOPQMBBwNCAAQAg0XMk02gKD6+D9HWaW23FoZNfyKPzS+ed3Pa0v10V16D\n8uRMY9ixpYYQBFD72rjDbcH2q/hexg7Hd8OCqz/Io2QwYjASBgNVHRMBAf8ECDAG\nAQH/AgEAMA4GA1UdDwEB/wQEAwIChDAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYB\nBQUHAwIwHQYDVR0OBBYEFB0uOmMMk9a71qOqF7w5hFInQH5pMAoGCCqGSM49BAMC\nA0kAMEYCIQDatRTB0LVd98XYqfElnV0dZAS0J/wO5duSnFx8bkpyiwIhAPhYrfcN\nvhQK8WSElsI1+mpUxeAu0i6+hbWIneGWB5gT\n-----END CERTIFICATE-----\n",
+  "device_id": "4186c63735e5bc16ee53de1f67bfb28420e531de78cf2c47bfcc23939bbe905a"
+ },
+ "sas_algorithm": "sorted([(fp_a,nonce_a),(fp_b,nonce_b)]) -> join('fp:nonce','|') -> sha256('netbridge-sas-v1|'+data) -> first 4 bytes big-endian mod 1000000, zero-padded to 6",
+ "commit_algorithm": "sha256('nb-pair-commit|'+nonce+'|'+fp) hex",
+ "fingerprint_algorithm": "sha256 of the certificate DER bytes, lowercase hex"
+}

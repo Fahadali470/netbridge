@@ -23,11 +23,14 @@ class Announce:
     device_type: str
     app_version: str
     port: int
+    hostname: str = ""
 
 
 def encode_announce(a: Announce) -> bytes:
     obj = {"nb": 1, "t": "announce", "device_id": a.device_id, "name": a.name, "os": a.os,
            "device_type": a.device_type, "app_version": a.app_version, "port": a.port}
+    if a.hostname:
+        obj["hostname"] = a.hostname
     return json.dumps(obj, separators=(",", ":")).encode()
 
 
@@ -63,4 +66,7 @@ def parse_fields(obj: dict) -> Announce:
     port = obj.get("port")
     if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
         raise AnnounceError("invalid port")
-    return Announce(did, obj["name"], obj["os"], obj["device_type"], obj["app_version"], port)
+    host = obj.get("hostname", "")
+    if not isinstance(host, str) or len(host) > 64 or any(ord(c) < 32 for c in host):
+        raise AnnounceError("invalid hostname")
+    return Announce(did, obj["name"], obj["os"], obj["device_type"], obj["app_version"], port, host)

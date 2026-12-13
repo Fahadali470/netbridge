@@ -31,6 +31,8 @@ class MdnsDiscovery:
         a = self.announce
         props = {"device_id": a.device_id, "name": a.name, "os": a.os,
                  "device_type": a.device_type, "app_version": a.app_version}
+        if a.hostname:
+            props["hostname"] = a.hostname
         ip = self.advertise_ip or "127.0.0.1"
         self._info = AsyncServiceInfo(
             SERVICE_TYPE, f"nb-{a.device_id[:12]}.{SERVICE_TYPE}", port=a.port,

@@ -109,3 +109,26 @@ def test_udp_flood_rate_limited_and_garbage_ignored():
         assert d.dropped > 100
         tr.close(); await d.stop()
     asyncio.run(asyncio.wait_for(go(), 10))
+
+
+def test_hostname_roundtrip_optional_and_validated():
+    a = Announce(B, "Phone", "android", "mobile", "0.1.0", 5000, "pixel-7")
+    assert decode_packet(encode_announce(a))[1].hostname == "pixel-7"
+    assert decode_packet(encode_announce(ann()))[1].hostname == ""          # older senders omit it
+    base = json.loads(encode_announce(ann()))
+    for bad in ("x" * 65, "a\nb", 5):
+        with pytest.raises(AnnounceError):
+            decode_packet(json.dumps({**base, "hostname": bad}).encode())
+    r = DeviceRegistry(A)
+    r.seen(a, "10.0.0.2")
+    assert r.get(B).hostname == "pixel-7"
+    assert [e[0] for e in r.seen(Announce(B, "Phone", "android", "mobile", "0.1.0", 5000, "renamed"), "10.0.0.2")] == ["updated"]
+
+
+def test_registry_is_bounded_against_flood():
+    r = DeviceRegistry(A, max_devices=3)
+    for i in range(10):
+        r.seen(ann(did=f"{i:064x}"), "10.0.0.1")
+    assert len(r.devices()) == 3 and r.rejected == 7
+    # known devices still update at the cap
+    assert r.seen(ann(did=f"{0:064x}", name="New"), "10.0.0.2") != [] and r.get(f"{0:064x}").name == "New"
