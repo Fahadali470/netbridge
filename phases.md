@@ -1,0 +1,301 @@
+# NetBridge — Development Roadmap (phases.md)
+
+> Rule: a box is ticked `[x]` only after implementation is finished, relevant tests ran and passed, docs are updated, and no critical issue remains. Partial work stays `[ ]` with a short note.
+
+## Progress Summary
+
+- Total phases: 30
+- Completed phases: 0
+- Total tasks: 187
+- Completed tasks: 7
+- Current active phase: Phase 1 — Requirements and Architecture (Phase 3 protocol framing started early)
+- Current active subphase: 1.1 Architecture Design
+- Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
+- Known issues: none yet
+- Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
+- Environment note: the assistant sandbox has Python 3.12, Git, JDK 21, dpkg-deb. It has NO VS Code, Android SDK, Gradle, PySide6, PyInstaller, or Windows. Cross-platform tests cannot be claimed passed until run on real devices.
+
+---
+
+## Phase 1 — Requirements and Architecture
+
+### 1.1 Architecture Design
+- [x] Define overall architecture (core / platform adapters / net / discovery / transfer / clipboard / monitor / db / security / ui).
+- [x] Define versioned application protocol (message format, framing, versions).
+- [ ] Define device identity and pairing model.
+- [ ] Design SQLite schema and migration strategy.
+- [ ] Define cross-platform compatibility strategy (shared protocol spec, platform adapters).
+- [ ] Record architectural decisions (ADRs) with alternatives considered.
+- [x] Create architecture diagrams in docs/ARCHITECTURE.md.
+
+### 1.2 Requirements
+- [ ] Convert all 9 modules into a requirements checklist with platform constraints.
+- [ ] Document Android restrictions (clipboard, background, storage, notifications, battery).
+- [ ] Define threat model draft.
+
+## Phase 2 — Project Initialization and Development Environment
+
+### 2.1 Repository and Structure
+- [x] Create directory structure (desktop/, android/, protocol/, docs/, scripts/, tests/).
+- [x] Initialize Git, .gitignore (exclude keys, keystores, build output).
+- [ ] Add LICENSE, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md skeletons.
+
+### 2.2 Environments
+- [ ] Configure Linux (Kali) env: venv, requirements.txt, VS Code settings.
+- [ ] Configure Windows dev env and verify Python/PySide6 runs.
+- [ ] Configure Android env: JDK, Android SDK, Gradle wrapper, emulator or device.
+- [ ] Configure pytest, linting (ruff), type checking (mypy), formatting.
+- [ ] Configure GitHub Actions: lint + tests on Linux and Windows.
+
+### 2.3 Initial Application
+- [ ] Desktop entry point and minimal PySide6 window.
+- [ ] Android entry point and minimal Compose screen.
+- [ ] Test startup on all platforms.
+
+## Phase 3 — Shared Communication Protocol
+
+### 3.1 Specification
+- [ ] Write docs/NETWORK_PROTOCOL.md (framing, message types, versioning, errors).
+- [ ] Define connection lifecycle and heartbeat.
+- [ ] Define file transfer sub-protocol (offer, accept, chunk, ack, resume, verify, cancel).
+- [ ] Define clipboard, device-info, notification messages.
+- [ ] Define version negotiation and compatibility rules.
+
+### 3.2 Implementation
+- [x] Python protocol library (encode/decode, validation, size limits).
+- [ ] Kotlin protocol library with identical behavior.
+- [ ] Shared test vectors used by both implementations.
+- [x] Unit tests: valid, malformed, oversized, wrong-version messages.
+
+## Phase 4 — Security Foundation and Device Identity
+
+### 4.1 Identity and Keys
+- [ ] Generate per-device identity keypair/certificate on first run.
+- [ ] Secure key storage (OS keyring / Android Keystore).
+- [ ] Stable device ID derived from public key.
+
+### 4.2 Transport Security
+- [ ] TLS server and client with mutual authentication.
+- [ ] Certificate pinning against paired devices.
+- [ ] Replay protection (nonces/timestamps/sequence numbers).
+- [ ] Connection timeouts and rate limiting.
+
+### 4.3 Pairing
+- [ ] Explicit pairing with user confirmation and short verification code.
+- [ ] Pairing expiry.
+- [ ] Unknown devices have zero access.
+- [ ] Security unit tests (unknown device, expired pairing, replay, malformed data).
+
+## Phase 5 — Local Network Discovery
+
+### 5.1 Desktop Discovery
+- [ ] mDNS/DNS-SD advertise and browse (Python).
+- [ ] UDP broadcast/multicast fallback.
+- [ ] Deduplication by device ID; handle IP changes.
+- [ ] New/lost device events, last-seen tracking.
+- [ ] Manual refresh and manual connect by IP:port.
+
+### 5.2 Android Discovery
+- [ ] NsdManager advertise/browse.
+- [ ] Multicast lock handling and fallback broadcast.
+- [ ] Manual connect.
+
+### 5.3 Verification
+- [ ] Linux↔Linux discovery test.
+- [ ] Measure discovery time.
+- [ ] Discovery troubleshooting notes.
+
+## Phase 6 — Device Management and Pairing
+
+### 6.1 Data and Logic
+- [ ] Device model and storage (paired, blocked, trusted).
+- [ ] Rename locally, remove, block, unblock.
+- [ ] Per-device permissions (files, clipboard, info).
+- [ ] Connection history and last-active time.
+
+### 6.2 UI
+- [ ] Device list and details view (name, type, OS, IP, hostname, status, last seen, version).
+- [ ] Pairing request dialog.
+- [ ] Permission editor.
+- [ ] Tests for every action.
+
+## Phase 7 — Core Windows Application
+- [ ] Main window shell and navigation (8 sections).
+- [ ] Tray icon and background service.
+- [ ] Windows native notifications.
+- [ ] Firewall rule guidance and handling.
+- [ ] Settings persistence in %APPDATA%.
+- [ ] Startup-with-Windows option.
+- [ ] Run and verify on real Windows 10/11.
+
+## Phase 8 — Core Linux Application
+- [ ] Main window shell and navigation (8 sections).
+- [ ] Tray icon and background service.
+- [ ] Desktop notifications (freedesktop).
+- [ ] Settings in XDG directories.
+- [ ] Autostart option.
+- [ ] Verify on Kali and one more distro.
+
+## Phase 9 — Core Android Application
+- [ ] Compose navigation and theme (shared branding).
+- [ ] Foreground service for connectivity where appropriate.
+- [ ] Notification channels and POST_NOTIFICATIONS permission flow.
+- [ ] Storage access via Storage Access Framework / MediaStore.
+- [ ] Room database.
+- [ ] Battery optimization guidance.
+- [ ] Verify on a real phone.
+
+## Phase 10 — Cross-Platform Device Interoperability
+- [ ] Linux↔Linux pairing and messaging.
+- [ ] Linux↔Windows pairing and messaging.
+- [ ] Linux↔Android pairing and messaging.
+- [ ] Windows↔Android pairing and messaging.
+- [ ] Heartbeat and reconnection across all pairs.
+- [ ] Record results honestly in docs/TESTING.md.
+
+## Phase 11 — File Transfer Engine
+
+### 11.1 Core
+- [ ] Chunked sender/receiver, no full-file memory loading.
+- [ ] Transfer authorization and receive confirmation.
+- [ ] Path validation and sanitization; overwrite protection / collision handling.
+- [ ] Secure temp files and atomic finalize.
+- [ ] SHA-256 integrity verification.
+- [ ] Insufficient storage and disconnect handling.
+
+### 11.2 Features
+- [ ] Single and multiple file send; folder send (desktop).
+- [ ] Drag-and-drop and file dialog.
+- [ ] Progress, speed, ETA.
+- [ ] Cancel; pause/resume where supported.
+- [ ] Queue and concurrent transfers.
+- [ ] Transfer history; file size/type display.
+- [ ] Configurable download directory; completion notifications.
+
+### 11.3 Tests
+- [ ] Unit and integration tests, large-file memory test, interruption test.
+
+## Phase 12 — Advanced File Transfer
+- [ ] Transfer prioritization.
+- [ ] Configurable chunk size.
+- [ ] Bandwidth limits.
+- [ ] Retry and interrupted-transfer recovery.
+- [ ] Duplicate file detection.
+- [ ] Transfer performance statistics.
+- [ ] Tests for each.
+
+## Phase 13 — Clipboard Synchronization
+- [ ] Desktop clipboard monitor (Windows, Linux X11/Wayland notes).
+- [ ] Manual send/receive.
+- [ ] Automatic sync on desktop.
+- [ ] Android: user-triggered send/receive via official APIs (no background bypass).
+- [ ] Duplicate and loop prevention.
+- [ ] Size limits and sensitive-content protection.
+- [ ] Per-device enable/disable.
+- [ ] Clipboard history where permitted.
+- [ ] Tests, including loop-prevention test.
+
+## Phase 14 — Network Monitoring
+- [ ] Heartbeat-based device status and latency.
+- [ ] Distinguish: local network up / internet up / local-only / device unreachable / app unavailable.
+- [ ] Local network info and connectivity change detection.
+- [ ] Connection history, basic statistics, transfer activity.
+- [ ] Monitoring controls and notifications.
+- [ ] Tests (disconnect, reconnect, IP change, no-internet network).
+
+## Phase 15 — Remote Device Information
+- [ ] Request/response for battery, storage, OS, name, app version, connectivity.
+- [ ] Send notification to a device.
+- [ ] Authenticate and authorize every request; user-controlled sharing settings.
+- [ ] Explicitly no shell execution or remote control.
+- [ ] Tests including denied requests.
+
+## Phase 16 — Notifications
+- [ ] Events: new device, pairing request, disconnect, reconnect, transfer done/failed, clipboard synced, security alerts.
+- [ ] Per-event preferences.
+- [ ] Native notifications on all three platforms.
+
+## Phase 17 — Activity History and Database
+- [ ] Event logging for connections, transfers, clipboard, pairing, permissions, network.
+- [ ] Migrations framework.
+- [ ] Search, filter, sort, date range.
+- [ ] Clear history and export.
+- [ ] docs/DATABASE_SCHEMA.md.
+
+## Phase 18 — Advanced Device Ecosystem
+- [ ] Device groups, favorites, aliases, tags.
+- [ ] Device activity timeline.
+- [ ] Connection quality indicators.
+
+## Phase 19 — Advanced UI and Customization
+- [ ] Design tokens (#38BDF8, #BAE6FD, #0B1120, #111827, #F8FAFC, #94A3B8).
+- [ ] Dark/light/system themes.
+- [ ] Dashboard from real state only.
+- [ ] Loading, empty, error, success states; confirmations; tooltips; shortcuts; accessibility.
+- [ ] Settings sections, language-ready architecture, About page.
+- [ ] Network topology visualization, diagnostics, availability statistics, event timeline.
+
+## Phase 20 — Plugin Architecture
+- [ ] Plugin interface and loader.
+- [ ] Explicit permission model for plugins.
+- [ ] Sample plugin and tests.
+- [ ] Developer documentation.
+
+## Phase 21 — Security Hardening
+- [ ] Full review against docs/SECURITY.md threat model.
+- [ ] Fuzz/malformed input tests.
+- [ ] Dependency audit.
+- [ ] Verify no telemetry and no external traffic in normal operation.
+- [ ] Finalize SECURITY.md and docs/SECURITY.md.
+
+## Phase 22 — Performance Optimization
+- [ ] Measure discovery time, connection time, throughput, CPU, memory.
+- [ ] Multi-connection stress test.
+- [ ] Optimize bottlenecks and record before/after.
+
+## Phase 23 — Unit, Integration and System Testing
+- [ ] Complete unit coverage of core modules.
+- [ ] Integration matrix: Linux-Linux, Linux-Windows, Windows-Android, Linux-Android.
+- [ ] Network tests: same Wi-Fi, no internet, disconnect, IP change, firewall.
+- [ ] Security and performance test suites.
+- [ ] docs/TESTING.md with Tested / Partial / Not tested / Blocked status.
+
+## Phase 24 — Windows Packaging and Installer
+- [ ] PyInstaller build and icon/version info.
+- [ ] Installer (Inno Setup) and uninstaller.
+- [ ] Portable build.
+- [ ] Install/uninstall test on clean Windows.
+
+## Phase 25 — Linux Packaging and Installer
+- [ ] AppImage.
+- [ ] .deb package with desktop entry and icon.
+- [ ] Optional Flatpak.
+- [ ] Install/remove test on Kali and another distro.
+
+## Phase 26 — Android APK and AAB Packaging
+- [ ] Debug APK.
+- [ ] Signed release APK (keystore kept out of Git).
+- [ ] AAB.
+- [ ] Permissions declared and justified; installation instructions.
+
+## Phase 27 — Documentation and User Guides
+- [ ] README, USER_GUIDE, INSTALLATION, DEVELOPER_GUIDE, BUILDING, KNOWN_LIMITATIONS.
+- [ ] ARCHITECTURE, NETWORK_PROTOCOL synchronized with code.
+- [ ] docs/OS_CONCEPTS.md (16 concepts, source files, demo steps).
+
+## Phase 28 — GitHub Repository and Open-Source Preparation
+- [ ] CI workflows for tests and builds.
+- [ ] Issue/PR templates, CONTRIBUTING, CODE_OF_CONDUCT.
+- [ ] License verified; secrets scan.
+
+## Phase 29 — Final Cross-Platform Validation
+- [ ] Full manual test pass on Windows, Linux, Android with real hardware.
+- [ ] Re-run all integration pairs with release builds.
+- [ ] Fix blocking issues; update KNOWN_LIMITATIONS.
+
+## Phase 30 — Production Release
+- [ ] Semantic version tag and release notes.
+- [ ] Build scripts and release artifact layout.
+- [ ] SHA-256 checksums for all artifacts.
+- [ ] Publish GitHub release.
+- [ ] Final report: delivered, tested, known limitations.
