@@ -8,13 +8,15 @@ Status: Phase 4/5 foundation, desktop (Python) only. Android side not implemente
 - Transport: TLS 1.3 only (TLS 1.2 refused, tested).
 - Normal mode: mutual authentication. Each side trusts only the certs of paired devices. Unknown client cert, missing client cert, and wrong server pin all fail the handshake (tested).
 - Pairing: separate listener in pairing-mode TLS. Trust is created by a 6-digit SAS (hash of both cert fingerprints and commit-reveal nonces) that users compare on both screens. A relaying man-in-the-middle produces different codes on each side (tested). Nonce not matching its commitment, offer cert not matching the TLS cert, invalid or oversized certs, self-pairing, wrong first message, a second concurrent pairing, and stalled peers are all rejected (tested). Sessions expire after 120 s (tested).
-- Trust store: JSON file (0600, atomic write). Tampered certificate or corrupt file is detected and refused (tested).
+- Device store: SQLite (docs/DATABASE_SCHEMA.md). Parameterized queries only (injection strings tested inert); alias validated; blocked devices are denied every permission; defaults are least-privilege (clipboard and device info off). The old JSON trust store is imported once with certificate checks (tampered file refused, tested). Database file permissions follow the data directory; the DB itself is not encrypted.
 - Replay protection: per-connection strictly increasing `seq`, timestamp window of 60 s, duplicate-`id` rejection (tested).
 - Rate limiting: token bucket helper; applied to the UDP discovery listener (per source IP, tested). Not yet applied to TCP accepts.
 - Session layer (tested): untrusted or blocked certs rejected; hello `device_id` must match the TLS certificate; version mismatch rejected; first message must be hello; replayed or garbage frames close the session; idle and handshake timeouts.
 - Trust can be added to a live listener. Blocking is enforced by an app-level fingerprint check after the TLS handshake.
 
 ## Not done yet
+
+- Permissions are stored and checkable but no feature enforces them yet.
 
 - OS keyring / Android Keystore key storage (key is a 0600 file for now).
 - TCP accept rate limiting; per-device connection limits.

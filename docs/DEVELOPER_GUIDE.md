@@ -25,6 +25,20 @@ Compare the two codes; type `y` on both if equal. Then on A: `... listen` (print
 `... ping <A-ip> <port> <A-device-id>` (get the id from `... id` on A, or `... devices` on B).
 `... discover --duration 5` shows devices found by UDP broadcast. Allow the ports through the firewall if needed.
 
+## Managing paired devices (CLI)
+
+Use the full id or any prefix of 6+ characters.
+
+```
+... devices
+... rename ID "Kitchen PC"        # local alias only
+... block ID / unblock ID / remove ID
+... perm ID                         # show permissions
+... perm ID clipboard on            # files, clipboard, info, notifications
+... history ID
+```
+Data is stored in `<data-dir>/netbridge.db` (see DATABASE_SCHEMA.md). Permissions are stored now; features will enforce them as they are added (file transfer, clipboard, device info).
+
 ## Layout
 
 See ARCHITECTURE.md. Tests live in `desktop/tests`; each module has its own test file.

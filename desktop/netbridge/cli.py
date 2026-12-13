@@ -23,18 +23,22 @@ from netbridge.discovery.udp import UdpDiscovery
 from netbridge.net.node import APP_VERSION, Node
 from netbridge.net.pairing_flow import PairingError, PairingService
 from netbridge.security import identity as idm
-from netbridge.security.trust import TrustStore
+from netbridge.db.database import Database
+from netbridge.db.devices import DeviceError, DeviceStore, PERMISSIONS
 
 
 def out(*a) -> None:
     print(*a, flush=True)
 
 
-def build(args) -> tuple[Node, TrustStore]:
+def build(args) -> tuple[Node, DeviceStore]:
     d = Path(args.data_dir).expanduser()
     ident = idm.load_or_create(d, args.name)
     node = Node(ident, args.name, os_name=sys.platform if sys.platform != "linux" else "linux")
-    ts = TrustStore(d / "trust.json")
+    ts = DeviceStore(Database(d / "netbridge.db"))
+    n = ts.import_legacy_json(d / "trust.json")
+    if n:
+        out(f"IMPORTED {n} devices from trust.json")
     ts.apply_to(node)
     return node, ts
 
@@ -45,7 +49,7 @@ async def ask(prompt: str) -> bool:
     return line.strip().lower() in ("y", "yes")
 
 
-def make_pairing(node: Node, ts: TrustStore, ttl: float) -> PairingService:
+def make_pairing(node: Node, ts: DeviceStore, ttl: float) -> PairingService:
     async def confirm(info: dict, sas: str) -> bool:
         out(f"SAS {sas} peer={info['name']} id={info['device_id'][:12]}")
         out("Do both screens show the same code? [y/N]")
@@ -58,12 +62,19 @@ def make_pairing(node: Node, ts: TrustStore, ttl: float) -> PairingService:
     return PairingService(node, confirm, on_paired, ttl=ttl)
 
 
+def resolve_id(ts: DeviceStore, prefix: str) -> str | None:
+    if len(prefix) < 6:
+        return None
+    m = [fp for fp in ts.list() if fp.startswith(prefix)]
+    return m[0] if len(m) == 1 else None
+
+
 def parse_target(s: str) -> tuple[str, int]:
     h, _, p = s.rpartition(":")
     return h, int(p)
 
 
-async def cmd_listen(args, node: Node, ts: TrustStore) -> int:
+async def cmd_listen(args, node: Node, ts: DeviceStore) -> int:
     port = await node.start(args.host, args.port)
     out(f"LISTENING {port}")
     reg = DeviceRegistry(node.identity.device_id, ttl=args.ttl)
@@ -80,10 +91,13 @@ async def cmd_listen(args, node: Node, ts: TrustStore) -> int:
 
     async def on_sess(s):
         out(f"SESSION {s.peer_info.get('name')} {s.peer_info.get('device_id', '')[:12]}")
+        ts.record_event(s.peer_fp, "connected")
+        ts.touch(s.peer_fp, s.writer.get_extra_info("peername")[0])
 
         async def hm(_, m):
             out(f"MESSAGE {m.type} {m.body}")
         reason = await s.run(hm, heartbeat=None)
+        ts.record_event(s.peer_fp, "disconnected", detail=reason)
         out(f"SESSION_CLOSED {reason}")
     node.on_session = on_sess
     try:
@@ -114,7 +128,34 @@ async def main_async(args) -> int:
         return 0
     if args.cmd == "devices":
         for fp, d in ts.list().items():
-            out(f"{fp} {d['name']} {d['os']} {'BLOCKED' if d['blocked'] else 'ok'}")
+            out(f"{fp} {d['display_name']} {d['os']} {'BLOCKED' if d['blocked'] else 'ok'}")
+        return 0
+    if args.cmd in ("rename", "block", "unblock", "remove", "perm", "history"):
+        fp = resolve_id(ts, args.device_id)
+        if fp is None:
+            out("UNKNOWN_DEVICE")
+            return 2
+        try:
+            if args.cmd == "rename":
+                ts.rename(fp, args.alias)
+            elif args.cmd == "block":
+                ts.set_blocked(fp, True)
+            elif args.cmd == "unblock":
+                ts.set_blocked(fp, False)
+            elif args.cmd == "remove":
+                ts.remove(fp)
+            elif args.cmd == "perm":
+                if args.value is None:
+                    out(" ".join(f"{k}={'on' if v else 'off'}" for k, v in ts.permissions(fp).items()))
+                else:
+                    ts.set_permission(fp, args.perm, args.value == "on")
+            elif args.cmd == "history":
+                for e in ts.history(fp, 20):
+                    out(" ".join(str(x) for x in (e["ts"], e["event"], e["ip"], e["detail"]) if x))
+        except DeviceError as e:
+            out(f"ERROR {e}")
+            return 1
+        out("OK")
         return 0
     if args.cmd == "pair-listen":
         svc = make_pairing(node, ts, args.timeout)
@@ -136,10 +177,11 @@ async def main_async(args) -> int:
             return 1
         return 0
     if args.cmd == "ping":
-        if args.device_id not in ts.list():
+        fp = resolve_id(ts, args.device_id)
+        if fp is None:
             out("UNKNOWN_DEVICE (pair first)")
             return 2
-        sess = await node.connect(args.host, args.port, ts.pem(args.device_id))
+        sess = await node.connect(args.host, args.port, ts.pem(fp))
         task = asyncio.create_task(sess.run(lambda *_: asyncio.sleep(0), heartbeat=0.2))
         await asyncio.sleep(1.0)
         out(f"RTT {sess.rtt_ms:.2f} ms peer={sess.peer_info['name']}" if sess.rtt_ms is not None else "NO_RTT")
@@ -167,6 +209,11 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("id")
     sub.add_parser("devices")
+    s = sub.add_parser("rename"); s.add_argument("device_id"); s.add_argument("alias")
+    for c in ("block", "unblock", "remove", "history"):
+        sub.add_parser(c).add_argument("device_id")
+    s = sub.add_parser("perm"); s.add_argument("device_id")
+    s.add_argument("perm", nargs="?", choices=PERMISSIONS); s.add_argument("value", nargs="?", choices=("on", "off"))
     s = sub.add_parser("pair-listen")
     s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=0)
     s.add_argument("--timeout", type=float, default=120); s.add_argument("--once", action="store_true")

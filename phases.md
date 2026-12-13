@@ -7,9 +7,9 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 22
+- Completed tasks: 27
 - Current active phase: Phase 6 — Device Management and Pairing (data layer); Phases 1.2, 3.1, 5.3 still open
-- Current active subphase: 6.1 Data and Logic
+- Current active subphase: 6.2 UI (desktop GUI not started); next engine work: Phase 11 file transfer
 - Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
@@ -108,10 +108,10 @@
 ## Phase 6 — Device Management and Pairing
 
 ### 6.1 Data and Logic
-- [ ] Device model and storage (paired, blocked, trusted). (Progress: JSON TrustStore with add/remove/block tested; SQLite storage pending.)
-- [ ] Rename locally, remove, block, unblock.
-- [ ] Per-device permissions (files, clipboard, info).
-- [ ] Connection history and last-active time.
+- [x] Device model and storage (paired, blocked, trusted).
+- [x] Rename locally, remove, block, unblock.
+- [x] Per-device permissions (files, clipboard, info). (Stored and checkable; enforcement is added with each feature.)
+- [x] Connection history and last-active time. (Recorded for pair/block/permission and CLI listener connect/disconnect.)
 
 ### 6.2 UI
 - [ ] Device list and details view (name, type, OS, IP, hostname, status, last seen, version).
@@ -217,10 +217,10 @@
 
 ## Phase 17 — Activity History and Database
 - [ ] Event logging for connections, transfers, clipboard, pairing, permissions, network.
-- [ ] Migrations framework.
+- [x] Migrations framework.
 - [ ] Search, filter, sort, date range.
 - [ ] Clear history and export.
-- [ ] docs/DATABASE_SCHEMA.md.
+- [ ] docs/DATABASE_SCHEMA.md. (Progress: documents schema v1 only.)
 
 ## Phase 18 — Advanced Device Ecosystem
 - [ ] Device groups, favorites, aliases, tags.

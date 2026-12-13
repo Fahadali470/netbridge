@@ -73,3 +73,31 @@ def test_pair_then_ping_via_cli(tmp_path):
     res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(tmp_path / "c"), "--name", "C", "ping",
                           "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
     assert "UNKNOWN_DEVICE" in res.stdout
+
+
+def cli(d, name, *args):
+    return subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(d), "--name", name, *args],
+                          capture_output=True, text=True, env=ENV, timeout=30)
+
+
+def test_device_management_commands_and_legacy_import(tmp_path):
+    from netbridge.security import identity as idm
+    from netbridge.security.trust import TrustStore
+    d = tmp_path / "d"
+    peer = idm.load_or_create(tmp_path / "peer", "p")
+    TrustStore(d / "trust.json").add({"name": "Old", "os": "linux"}, peer.cert_pem)   # Phase 4 format
+    r = cli(d, "A", "devices")
+    assert "IMPORTED 1" in r.stdout and peer.device_id in r.stdout and "Old" in r.stdout
+    pid = peer.device_id[:10]
+    assert "OK" in cli(d, "A", "rename", pid, "Kitchen PC").stdout
+    assert "Kitchen PC" in cli(d, "A", "devices").stdout
+    assert "clipboard=off" in cli(d, "A", "perm", pid).stdout
+    assert "OK" in cli(d, "A", "perm", pid, "clipboard", "on").stdout
+    assert "clipboard=on" in cli(d, "A", "perm", pid).stdout
+    assert "BLOCKED" in (cli(d, "A", "block", pid), cli(d, "A", "devices"))[1].stdout
+    assert "ok" in (cli(d, "A", "unblock", pid), cli(d, "A", "devices"))[1].stdout
+    assert "permission clipboard=on" in cli(d, "A", "history", pid).stdout
+    assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "abc").stdout            # too short a prefix
+    assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "f" * 10).stdout
+    assert "OK" in cli(d, "A", "remove", pid).stdout
+    assert peer.device_id not in cli(d, "A", "devices").stdout
