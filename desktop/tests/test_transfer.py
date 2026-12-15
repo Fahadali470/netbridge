@@ -2,7 +2,6 @@ import asyncio
 import errno
 import hashlib
 import os
-import struct
 import tracemalloc
 import uuid
 from pathlib import Path
@@ -11,8 +10,15 @@ import pytest
 
 from netbridge.net.node import Node
 from netbridge.security import identity as idm
-from netbridge.transfer.engine import (HDR, PARTIAL_DIR, TransferCancelled, TransferError, TransferManager,
-                                       TransferRejected, TransferState)
+from netbridge.transfer.engine import (
+    HDR,
+    PARTIAL_DIR,
+    TransferCancelled,
+    TransferError,
+    TransferManager,
+    TransferRejected,
+    TransferState,
+)
 
 
 @pytest.fixture()
@@ -46,7 +52,8 @@ class Link:
     async def __aenter__(self):
         a, b = self.ids
         self.na, self.nb = Node(a, "A"), Node(b, "B")
-        self.na.trust(b.cert_pem); self.nb.trust(a.cert_pem)
+        self.na.trust(b.cert_pem)
+        self.nb.trust(a.cert_pem)
         ready = asyncio.Event()
 
         async def on_sess(s):
@@ -57,6 +64,7 @@ class Link:
                 await s.run(self.ma.on_message, self.ma.on_data, heartbeat=None)
             finally:
                 self.ma.abort_all()
+
         self.na.on_session = on_sess
         port = await self.na.start("127.0.0.1")
         self.sb = await self.nb.connect("127.0.0.1", port, a.cert_pem)
@@ -86,11 +94,12 @@ class Link:
 
 
 def mkfile(path: Path, size: int, seed=b"nb") -> Path:
-    block = hashlib.sha256(seed).digest() * 32768        # 1 MiB
+    block = hashlib.sha256(seed).digest() * 32768  # 1 MiB
     with open(path, "wb") as f:
         left = size
         while left > 0:
-            f.write(block[:min(left, len(block))]); left -= len(block)
+            f.write(block[: min(left, len(block))])
+            left -= len(block)
     return path
 
 
@@ -104,19 +113,24 @@ def test_send_small_file_integrity_and_progress(ids, tmp_path):
             assert not L.partials()
             recv = [u for u in L.updates_a if u.state == "done"][0]
             assert recv.path == str(L.dl_a / "hello.bin") and recv.bytes_done == recv.size
-            assert [u.bytes_done for u in L.updates_b if u.state == "active"] == sorted(u.bytes_done for u in L.updates_b if u.state == "active")
+            assert [u.bytes_done for u in L.updates_b if u.state == "active"] == sorted(
+                u.bytes_done for u in L.updates_b if u.state == "active"
+            )
+
     run(go())
 
 
 def test_empty_file_and_both_directions(ids, tmp_path):
     async def go():
-        e = tmp_path / "empty.txt"; e.write_bytes(b"")
+        e = tmp_path / "empty.txt"
+        e.write_bytes(b"")
         r = mkfile(tmp_path / "reply.dat", 70000)
         async with Link(ids, tmp_path) as L:
             await L.mb.send_file(e)
-            await L.ma.send_file(r)           # A (listener) sends back to B
+            await L.ma.send_file(r)  # A (listener) sends back to B
             assert L.finals("a") == ["empty.txt"] and (L.dl_a / "empty.txt").stat().st_size == 0
             assert sha(L.dl_b / "reply.dat") == sha(r)
+
     run(go())
 
 
@@ -131,6 +145,7 @@ def test_name_sanitized_on_receive_and_collisions(ids, tmp_path):
             assert L.finals() == ["_CON.txt", "evil.txt", "x (1).txt", "x.txt"]
             outside = [p for p in tmp_path.rglob("evil.txt")]
             assert outside == [L.dl_a / "evil.txt"]
+
     run(go())
 
 
@@ -138,7 +153,9 @@ def test_decline_not_permitted_storage_and_timeout(ids, tmp_path):
     async def go():
         src = mkfile(tmp_path / "f.bin", 5000)
 
-        async def no(info): return False
+        async def no(info):
+            return False
+
         async with Link(ids, tmp_path, decide_a=no) as L:
             with pytest.raises(TransferRejected, match="declined"):
                 await L.mb.send_file(src)
@@ -153,10 +170,13 @@ def test_decline_not_permitted_storage_and_timeout(ids, tmp_path):
             with pytest.raises(TransferRejected, match="insufficient_storage"):
                 await L.mb.send_file(src)
 
-        async def never(info): await asyncio.sleep(30)
+        async def never(info):
+            await asyncio.sleep(30)
+
         async with Link(ids, tmp_path, decide_a=never, kw_a={"offer_timeout": 0.3}) as L:
             with pytest.raises(TransferRejected, match="no_response"):
                 await L.mb.send_file(src)
+
     run(go())
 
 
@@ -172,7 +192,10 @@ def test_large_file_uses_bounded_memory(ids, tmp_path):
             finally:
                 tracemalloc.stop()
             assert st.state == "done" and sha(L.dl_a / "big.bin") == sha(src)
-            assert peak < 24 * 1024 * 1024, f"peak python allocations {peak / 1e6:.1f} MB for a {size / 1e6:.0f} MB file"
+            assert peak < 24 * 1024 * 1024, (
+                f"peak python allocations {peak / 1e6:.1f} MB for a {size / 1e6:.0f} MB file"
+            )
+
     run(go(), 120)
 
 
@@ -183,7 +206,10 @@ def test_receiver_cancels_midway(ids, tmp_path):
 
         def cb(st):
             if st.state == "active" and st.bytes_done > 300_000 and "t" not in holder:
-                holder["t"] = asyncio.get_running_loop().create_task(holder["L"].ma.cancel(st.transfer_id, "user_cancelled"))
+                holder["t"] = asyncio.get_running_loop().create_task(
+                    holder["L"].ma.cancel(st.transfer_id, "user_cancelled")
+                )
+
         async with Link(ids, tmp_path, kw_b={"chunk_size": 16 * 1024, "window_chunks": 4}) as L:
             holder["L"] = L
             L.ma.on_update = cb
@@ -192,6 +218,7 @@ def test_receiver_cancels_midway(ids, tmp_path):
             await holder["t"]
             assert not L.finals() and not L.partials()
             assert L.ma.history[-1].state == "cancelled" and L.mb.history[-1].state == "cancelled"
+
     run(go())
 
 
@@ -203,13 +230,16 @@ def test_sender_cancels_midway(ids, tmp_path):
         def cb(st):
             if st.state == "active" and st.bytes_done > 300_000 and "t" not in holder:
                 holder["t"] = asyncio.get_running_loop().create_task(holder["L"].mb.cancel(st.transfer_id))
+
         async with Link(ids, tmp_path, kw_b={"chunk_size": 16 * 1024, "window_chunks": 4}) as L:
             holder["L"] = L
             L.mb.on_update = cb
             with pytest.raises(TransferCancelled):
                 await L.mb.send_file(src)
-            await holder["t"]; await asyncio.sleep(0.2)
+            await holder["t"]
+            await asyncio.sleep(0.2)
             assert not L.finals() and not L.partials()
+
     run(go())
 
 
@@ -221,6 +251,7 @@ def test_disconnect_midway_cleans_partial(ids, tmp_path):
         def cb(st):
             if st.state == "active" and st.bytes_done > 500_000 and "t" not in holder:
                 holder["t"] = asyncio.get_running_loop().create_task(holder["L"].sb.close())
+
         async with Link(ids, tmp_path, kw_b={"chunk_size": 16 * 1024, "window_chunks": 4}) as L:
             holder["L"] = L
             L.mb.on_update = cb
@@ -229,6 +260,7 @@ def test_disconnect_midway_cleans_partial(ids, tmp_path):
             await asyncio.sleep(0.5)
             assert not L.finals() and not L.partials()
             assert L.ma.history and L.ma.history[-1].state == "failed"
+
     run(go())
 
 
@@ -241,13 +273,16 @@ def test_disk_error_during_write_cancels_cleanly(ids, tmp_path, monkeypatch):
             calls["n"] += 1
             if calls["n"] > 3:
                 raise OSError(errno.ENOSPC, "No space left on device")
-            i.fh.write(data); i.hasher.update(data)
+            i.fh.write(data)
+            i.hasher.update(data)
+
         monkeypatch.setattr(TransferManager, "_write", staticmethod(bad))
         async with Link(ids, tmp_path, kw_b={"chunk_size": 32 * 1024}) as L:
             with pytest.raises(TransferCancelled, match="storage_error"):
                 await L.mb.send_file(src)
             await asyncio.sleep(0.2)
             assert not L.finals() and not L.partials()
+
     run(go())
 
 
@@ -262,6 +297,7 @@ def test_concurrent_transfers_both_directions(ids, tmp_path):
             for f in files_a:
                 assert sha(L.dl_b / f.name) == sha(f)
             assert not L.partials("a") and not L.partials("b")
+
     run(go())
 
 
@@ -271,28 +307,35 @@ def test_max_incoming_limit(ids, tmp_path):
         gate = asyncio.Event()
 
         async def slow(info):
-            await gate.wait(); return True
+            await gate.wait()
+            return True
+
         async with Link(ids, tmp_path, decide_a=slow, kw_a={"max_incoming": 2}) as L:
-            t1 = asyncio.create_task(L.mb.send_file(src)); t2 = asyncio.create_task(L.mb.send_file(src))
+            t1 = asyncio.create_task(L.mb.send_file(src))
+            t2 = asyncio.create_task(L.mb.send_file(src))
             await asyncio.sleep(0.3)
             with pytest.raises(TransferRejected, match="too_many_transfers"):
                 await L.mb.send_file(src)
             gate.set()
             await asyncio.gather(t1, t2)
             assert len(L.finals()) == 2
+
     run(go())
 
 
 def test_partial_dir_symlink_is_refused(ids, tmp_path):
     async def go():
         src = mkfile(tmp_path / "f.bin", 1000)
-        dl = tmp_path / "dl_a"; dl.mkdir()
-        target = tmp_path / "elsewhere"; target.mkdir()
+        dl = tmp_path / "dl_a"
+        dl.mkdir()
+        target = tmp_path / "elsewhere"
+        target.mkdir()
         os.symlink(target, dl / PARTIAL_DIR)
         async with Link(ids, tmp_path) as L:
             with pytest.raises(TransferRejected, match="storage_error"):
                 await L.mb.send_file(src)
             assert not list(target.iterdir())
+
     run(go())
 
 
@@ -306,9 +349,10 @@ async def raw_offer(L, size, name="x.bin", tid=None):
 def hostile(ids, tmp_path, scenario):
     async def go():
         async with Link(ids, tmp_path) as L:
-            L.task_b.cancel()                      # we drive B's session by hand
+            L.task_b.cancel()  # we drive B's session by hand
             await asyncio.gather(L.task_b, return_exceptions=True)
             await scenario(L)
+
     run(go())
 
 
@@ -327,6 +371,7 @@ def test_hash_mismatch_discarded(ids, tmp_path):
         m = await next_msg(L)
         assert m.type == "file_complete" and m.body["ok"] is False and m.body["error"] == "hash_mismatch"
         assert not L.finals() and not L.partials()
+
     hostile(ids, tmp_path, sc)
 
 
@@ -337,9 +382,12 @@ def test_correct_hash_via_raw_sender_succeeds(ids, tmp_path):
         assert (await next_msg(L)).type == "file_accept"
         await L.sb.send_data(HDR.pack(uuid.UUID(tid).bytes, 0) + data)
         await next_msg(L)
-        await L.sb.send("file_complete", {"transfer_id": tid, "size": len(data), "sha256": hashlib.sha256(data).hexdigest().upper()})
+        await L.sb.send(
+            "file_complete", {"transfer_id": tid, "size": len(data), "sha256": hashlib.sha256(data).hexdigest().upper()}
+        )
         m = await next_msg(L)
         assert m.body["ok"] is True and (L.dl_a / "ok.bin").read_bytes() == data
+
     hostile(ids, tmp_path, sc)
 
 
@@ -351,6 +399,7 @@ def test_more_data_than_declared_is_cancelled(ids, tmp_path):
         m = await next_msg(L)
         assert m.type == "file_cancel" and m.body["reason"] == "protocol_violation"
         assert not L.finals() and not L.partials()
+
     hostile(ids, tmp_path, sc)
 
 
@@ -358,9 +407,10 @@ def test_wrong_offset_is_cancelled(ids, tmp_path):
     async def sc(L):
         tid = await raw_offer(L, 1000)
         await next_msg(L)
-        await L.sb.send_data(HDR.pack(uuid.UUID(tid).bytes, 500) + b"x" * 10)   # skips ahead
+        await L.sb.send_data(HDR.pack(uuid.UUID(tid).bytes, 500) + b"x" * 10)  # skips ahead
         m = await next_msg(L)
         assert m.type == "file_cancel" and not L.partials()
+
     hostile(ids, tmp_path, sc)
 
 
@@ -370,32 +420,38 @@ def test_short_upload_then_complete_is_size_mismatch(ids, tmp_path):
         await next_msg(L)
         await L.sb.send_data(HDR.pack(uuid.UUID(tid).bytes, 0) + b"x" * 10)
         await next_msg(L)
-        await L.sb.send("file_complete", {"transfer_id": tid, "size": 1000, "sha256": hashlib.sha256(b"x" * 10).hexdigest()})
+        await L.sb.send(
+            "file_complete", {"transfer_id": tid, "size": 1000, "sha256": hashlib.sha256(b"x" * 10).hexdigest()}
+        )
         m = await next_msg(L)
         assert m.body["ok"] is False and m.body["error"] == "size_mismatch" and not L.finals() and not L.partials()
+
     hostile(ids, tmp_path, sc)
 
 
 def test_invalid_offers_and_stray_data_ignored(ids, tmp_path):
     async def sc(L):
         good = str(uuid.uuid4())
-        for body in ({"transfer_id": good, "name": "a", "size": -1},
-                     {"transfer_id": good, "name": "a", "size": 2 ** 60},
-                     {"transfer_id": good, "name": "x" * 2000, "size": 1},
-                     {"transfer_id": good, "name": "", "size": 1},
-                     {"transfer_id": good, "name": "a", "size": True},
-                     {"transfer_id": good, "name": "a", "size": "5"}):
+        for body in (
+            {"transfer_id": good, "name": "a", "size": -1},
+            {"transfer_id": good, "name": "a", "size": 2**60},
+            {"transfer_id": good, "name": "x" * 2000, "size": 1},
+            {"transfer_id": good, "name": "", "size": 1},
+            {"transfer_id": good, "name": "a", "size": True},
+            {"transfer_id": good, "name": "a", "size": "5"},
+        ):
             await L.sb.send("file_offer", body)
             m = await next_msg(L)
             assert m.type == "file_reject" and m.body["reason"] == "invalid_offer", body
-        await L.sb.send("file_offer", {"transfer_id": "../../x", "name": "a", "size": 1})      # bad id: silently ignored
-        await L.sb.send_data(HDR.pack(uuid.uuid4().bytes, 0) + b"stray")                          # unknown transfer: ignored
-        await L.sb.send_data(b"short")                                                            # too short for a header
-        await L.sb.send("file_cancel", {"transfer_id": str(uuid.uuid4())})                        # unknown cancel
+        await L.sb.send("file_offer", {"transfer_id": "../../x", "name": "a", "size": 1})  # bad id: silently ignored
+        await L.sb.send_data(HDR.pack(uuid.uuid4().bytes, 0) + b"stray")  # unknown transfer: ignored
+        await L.sb.send_data(b"short")  # too short for a header
+        await L.sb.send("file_cancel", {"transfer_id": str(uuid.uuid4())})  # unknown cancel
         await L.sb.send("ping", {"t": 1})
         m = await next_msg(L)
-        assert m.type == "pong"                                      # session still alive and nothing leaked
+        assert m.type == "pong"  # session still alive and nothing leaked
         assert not L.finals() and not L.partials()
+
     hostile(ids, tmp_path, sc)
 
 
@@ -403,10 +459,11 @@ def test_duplicate_transfer_id_ignored(ids, tmp_path):
     async def sc(L):
         tid = await raw_offer(L, 10)
         assert (await next_msg(L)).type == "file_accept"
-        await raw_offer(L, 10, tid=tid)                              # same id again
+        await raw_offer(L, 10, tid=tid)  # same id again
         await L.sb.send("ping", {"t": 1})
         assert (await next_msg(L)).type == "pong"
         assert len(L.partials()) == 1
+
     hostile(ids, tmp_path, sc)
 
 
@@ -424,4 +481,5 @@ def test_chunk_size_validated(ids, tmp_path):
             for bad in (10, 5 * 1024 * 1024):
                 with pytest.raises(ValueError):
                     TransferManager(L.sb, tmp_path, L._yes, chunk_size=bad)
+
     run(go())

@@ -6,6 +6,7 @@ Frame layout (big-endian):
     N-1 bytes body
 Control body is UTF-8 JSON: {"v","type","id","ts","seq","body"}.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,18 +18,33 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 MIN_SUPPORTED_VERSION = 1
-MAX_CONTROL_FRAME = 1 * 1024 * 1024      # 1 MiB for JSON control messages
-MAX_DATA_FRAME = 8 * 1024 * 1024 + 1     # kind byte + up to 8 MiB chunk
+MAX_CONTROL_FRAME = 1 * 1024 * 1024  # 1 MiB for JSON control messages
+MAX_DATA_FRAME = 8 * 1024 * 1024 + 1  # kind byte + up to 8 MiB chunk
 KIND_CONTROL = 0
 KIND_DATA = 1
 
-MESSAGE_TYPES = frozenset({
-    "hello", "hello_ack", "ping", "pong", "error",
-    "pair_request", "pair_response",
-    "file_offer", "file_accept", "file_reject", "file_chunk_ack",
-    "file_complete", "file_cancel", "file_resume",
-    "clipboard_push", "info_request", "info_response", "notify",
-})
+MESSAGE_TYPES = frozenset(
+    {
+        "hello",
+        "hello_ack",
+        "ping",
+        "pong",
+        "error",
+        "pair_request",
+        "pair_response",
+        "file_offer",
+        "file_accept",
+        "file_reject",
+        "file_chunk_ack",
+        "file_complete",
+        "file_cancel",
+        "file_resume",
+        "clipboard_push",
+        "info_request",
+        "info_response",
+        "notify",
+    }
+)
 
 
 class ProtocolError(Exception):
@@ -48,8 +64,7 @@ class Message:
 def encode_message(msg: Message) -> bytes:
     if msg.type not in MESSAGE_TYPES:
         raise ProtocolError(f"unknown message type: {msg.type!r}")
-    obj = {"v": msg.v, "type": msg.type, "id": msg.id,
-           "ts": msg.ts, "seq": msg.seq, "body": msg.body}
+    obj = {"v": msg.v, "type": msg.type, "id": msg.id, "ts": msg.ts, "seq": msg.seq, "body": msg.body}
     raw = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     if len(raw) + 1 > MAX_CONTROL_FRAME:
         raise ProtocolError("control message too large")
@@ -69,8 +84,7 @@ def decode_control(payload: bytes) -> Message:
         raise ProtocolError(f"invalid JSON: {e}") from e
     if not isinstance(obj, dict):
         raise ProtocolError("message must be a JSON object")
-    for key, typ in (("v", int), ("type", str), ("id", str),
-                     ("ts", int), ("seq", int), ("body", dict)):
+    for key, typ in (("v", int), ("type", str), ("id", str), ("ts", int), ("seq", int), ("body", dict)):
         val = obj.get(key)
         if isinstance(val, bool) or not isinstance(val, typ):
             raise ProtocolError(f"missing or invalid field: {key}")
@@ -80,8 +94,7 @@ def decode_control(payload: bytes) -> Message:
         raise ProtocolError(f"unknown message type: {obj['type']!r}")
     if obj["seq"] < 0:
         raise ProtocolError("seq must be >= 0")
-    return Message(type=obj["type"], body=obj["body"], id=obj["id"],
-                   ts=obj["ts"], seq=obj["seq"], v=obj["v"])
+    return Message(type=obj["type"], body=obj["body"], id=obj["id"], ts=obj["ts"], seq=obj["seq"], v=obj["v"])
 
 
 class FrameReader:
@@ -110,6 +123,6 @@ class FrameReader:
                 raise ProtocolError("frame exceeds size limit")
             if len(self._buf) < 4 + n:
                 break
-            frames.append((kind, bytes(self._buf[5:4 + n])))
-            del self._buf[:4 + n]
+            frames.append((kind, bytes(self._buf[5 : 4 + n])))
+            del self._buf[: 4 + n]
         return frames

@@ -1,22 +1,21 @@
 """UDP discovery: periodic announce + query/response. Works with broadcast, multicast or unicast targets."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
 import socket
-import time
 
 from netbridge.security.guards import TokenBucket
 
-from .announce import (Announce, AnnounceError, DISCOVERY_PORT, decode_packet,
-                       encode_announce, encode_query)
+from .announce import DISCOVERY_PORT, Announce, AnnounceError, decode_packet, encode_announce, encode_query
 from .registry import DeviceRegistry
 
 log = logging.getLogger("netbridge.discovery.udp")
 
 
 class _Proto(asyncio.DatagramProtocol):
-    def __init__(self, owner: "UdpDiscovery"):
+    def __init__(self, owner: UdpDiscovery):
         self.owner = owner
 
     def datagram_received(self, data: bytes, addr) -> None:
@@ -24,9 +23,15 @@ class _Proto(asyncio.DatagramProtocol):
 
 
 class UdpDiscovery:
-    def __init__(self, registry: DeviceRegistry, announce: Announce, listen_port: int = DISCOVERY_PORT,
-                 targets: list[tuple[str, int]] | None = None, interval: float = 5.0,
-                 listen_host: str = "0.0.0.0"):
+    def __init__(
+        self,
+        registry: DeviceRegistry,
+        announce: Announce,
+        listen_port: int = DISCOVERY_PORT,
+        targets: list[tuple[str, int]] | None = None,
+        interval: float = 5.0,
+        listen_host: str = "0.0.0.0",
+    ):
         self.registry, self.announce, self.listen_port = registry, announce, listen_port
         self.targets = targets if targets is not None else [("255.255.255.255", DISCOVERY_PORT)]
         self.interval, self.listen_host = interval, listen_host

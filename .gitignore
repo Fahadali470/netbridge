@@ -11,3 +11,6 @@ dist/
 local.properties
 .gradle/
 .idea/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/

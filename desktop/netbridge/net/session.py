@@ -1,15 +1,21 @@
 """Authenticated, framed session over an established TLS stream (asyncio)."""
+
 from __future__ import annotations
 
 import asyncio
 import time
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
-from netbridge.security.guards import ReplayGuard
 from netbridge.net.protocol import (
-    FrameReader, KIND_CONTROL, KIND_DATA, Message, ProtocolError,
-    decode_control, encode_data, encode_message,
+    KIND_DATA,
+    FrameReader,
+    Message,
+    ProtocolError,
+    decode_control,
+    encode_data,
+    encode_message,
 )
+from netbridge.security.guards import ReplayGuard
 
 MessageHandler = Callable[["Session", Message], Awaitable[None]]
 DataHandler = Callable[["Session", bytes], Awaitable[None]]
@@ -20,8 +26,9 @@ class SessionClosed(Exception):
 
 
 class Session:
-    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
-                 peer_fp: str, idle_timeout: float = 30.0):
+    def __init__(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, peer_fp: str, idle_timeout: float = 30.0
+    ):
         self.reader, self.writer, self.peer_fp = reader, writer, peer_fp
         self.idle_timeout = idle_timeout
         self.peer_info: dict = {}
@@ -57,7 +64,7 @@ class Session:
         while not self._pending:
             try:
                 data = await asyncio.wait_for(self.reader.read(65536), timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 raise SessionClosed("idle timeout") from None
             except (ConnectionError, OSError) as e:
                 raise SessionClosed(str(e)) from e
@@ -72,8 +79,9 @@ class Session:
         self._replay.check(msg)
         return msg
 
-    async def run(self, on_message: MessageHandler, on_data: DataHandler | None = None,
-                  heartbeat: float | None = 10.0) -> str:
+    async def run(
+        self, on_message: MessageHandler, on_data: DataHandler | None = None, heartbeat: float | None = 10.0
+    ) -> str:
         """Read loop. Answers ping/pong itself. Returns the close reason."""
         hb = asyncio.create_task(self._heartbeat(heartbeat)) if heartbeat else None
         try:
@@ -115,5 +123,5 @@ class Session:
         try:
             self.writer.close()
             await self.writer.wait_closed()
-        except Exception:  # noqa: BLE001 - best-effort close
+        except Exception:
             pass

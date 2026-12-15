@@ -1,9 +1,11 @@
 """Node: listens for and opens pinned mutual-TLS sessions and performs the hello handshake."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Awaitable, Callable
+import ssl
+from collections.abc import Awaitable, Callable
 
 from netbridge.net.protocol import MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, Message, ProtocolError
 from netbridge.net.session import Session, SessionClosed
@@ -12,7 +14,7 @@ from netbridge.security.tls import client_context, server_context
 
 log = logging.getLogger("netbridge.node")
 HANDSHAKE_TIMEOUT = 10.0
-APP_VERSION = "0.1.0"
+from netbridge import __version__ as APP_VERSION  # noqa: E402  (single source of truth)
 
 SessionHandler = Callable[[Session], Awaitable[None]]
 
@@ -22,14 +24,20 @@ class HandshakeError(Exception):
 
 
 class Node:
-    def __init__(self, identity: Identity, name: str, os_name: str = "linux",
-                 device_type: str = "desktop", idle_timeout: float = 30.0):
+    def __init__(
+        self,
+        identity: Identity,
+        name: str,
+        os_name: str = "linux",
+        device_type: str = "desktop",
+        idle_timeout: float = 30.0,
+    ):
         self.identity, self.name, self.os_name, self.device_type = identity, name, os_name, device_type
         self.idle_timeout = idle_timeout
         self._trusted: dict[str, bytes] = {}
         self._blocked: set[str] = set()
         self._server: asyncio.AbstractServer | None = None
-        self._server_ctx = None
+        self._server_ctx: ssl.SSLContext | None = None
         self.on_session: SessionHandler | None = None
         self.port = 0
 
@@ -50,16 +58,25 @@ class Node:
 
     # ---- hello ------------------------------------------------------------
     def _hello_body(self) -> dict:
-        return {"device_id": self.identity.device_id, "name": self.name, "os": self.os_name,
-                "device_type": self.device_type, "app_version": APP_VERSION,
-                "versions": list(range(MIN_SUPPORTED_VERSION, PROTOCOL_VERSION + 1))}
+        return {
+            "device_id": self.identity.device_id,
+            "name": self.name,
+            "os": self.os_name,
+            "device_type": self.device_type,
+            "app_version": APP_VERSION,
+            "versions": list(range(MIN_SUPPORTED_VERSION, PROTOCOL_VERSION + 1)),
+        }
 
     def _check_hello(self, sess: Session, msg: Message) -> int:
         b = msg.body
         if b.get("device_id") != sess.peer_fp:
             raise HandshakeError("hello device_id does not match TLS certificate")
         versions = b.get("versions")
-        if not (isinstance(versions, list) and versions and all(isinstance(v, int) and not isinstance(v, bool) for v in versions)):
+        if not (
+            isinstance(versions, list)
+            and versions
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in versions)
+        ):
             raise HandshakeError("invalid versions list")
         common = set(versions) & set(range(MIN_SUPPORTED_VERSION, PROTOCOL_VERSION + 1))
         if not common:
@@ -95,8 +112,9 @@ class Node:
     # ---- server -----------------------------------------------------------
     async def start(self, host: str = "0.0.0.0", port: int = 0) -> int:
         self._server_ctx = server_context(self.identity, self._trusted.values())
-        self._server = await asyncio.start_server(self._accept, host, port, ssl=self._server_ctx,
-                                                  ssl_handshake_timeout=HANDSHAKE_TIMEOUT)
+        self._server = await asyncio.start_server(
+            self._accept, host, port, ssl=self._server_ctx, ssl_handshake_timeout=HANDSHAKE_TIMEOUT
+        )
         self.port = self._server.sockets[0].getsockname()[1]
         return self.port
 
@@ -133,8 +151,8 @@ class Node:
             raise HandshakeError("device is blocked")
         ctx = client_context(self.identity, [peer_pem])
         reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=ctx, ssl_handshake_timeout=HANDSHAKE_TIMEOUT),
-            HANDSHAKE_TIMEOUT)
+            asyncio.open_connection(host, port, ssl=ctx, ssl_handshake_timeout=HANDSHAKE_TIMEOUT), HANDSHAKE_TIMEOUT
+        )
         fp = _peer_fp(writer)
         sess = Session(reader, writer, fp or "", self.idle_timeout)
         try:

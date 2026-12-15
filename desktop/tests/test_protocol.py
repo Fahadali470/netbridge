@@ -4,8 +4,15 @@ import struct
 import pytest
 
 from netbridge.net.protocol import (
-    FrameReader, Message, ProtocolError, KIND_CONTROL, KIND_DATA,
-    decode_control, encode_data, encode_message, MAX_CONTROL_FRAME,
+    KIND_CONTROL,
+    KIND_DATA,
+    MAX_CONTROL_FRAME,
+    FrameReader,
+    Message,
+    ProtocolError,
+    decode_control,
+    encode_data,
+    encode_message,
 )
 
 
@@ -40,15 +47,22 @@ def test_unknown_type_encode():
         encode_message(Message("rm_rf"))
 
 
-@pytest.mark.parametrize("payload", [
-    b"\xff\xfe", b"not json", b"[]", b'"x"', b"{}",
-    json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": 0}).encode(),
-    json.dumps({"v": True, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
-    json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": -1, "body": {}}).encode(),
-    json.dumps({"v": 99, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
-    json.dumps({"v": 1, "type": "evil", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
-    json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": []}).encode(),
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\xff\xfe",
+        b"not json",
+        b"[]",
+        b'"x"',
+        b"{}",
+        json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": 0}).encode(),
+        json.dumps({"v": True, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
+        json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": -1, "body": {}}).encode(),
+        json.dumps({"v": 99, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
+        json.dumps({"v": 1, "type": "evil", "id": "a", "ts": 1, "seq": 0, "body": {}}).encode(),
+        json.dumps({"v": 1, "type": "ping", "id": "a", "ts": 1, "seq": 0, "body": []}).encode(),
+    ],
+)
 def test_malformed_rejected(payload):
     with pytest.raises(ProtocolError):
         decode_control(payload)

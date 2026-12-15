@@ -1,5 +1,6 @@
 """Discovery packet format. Packets are UNAUTHENTICATED hints about where a device might be.
 Identity is only ever established by the pinned TLS handshake (net/node.py)."""
+
 from __future__ import annotations
 
 import json
@@ -27,8 +28,16 @@ class Announce:
 
 
 def encode_announce(a: Announce) -> bytes:
-    obj = {"nb": 1, "t": "announce", "device_id": a.device_id, "name": a.name, "os": a.os,
-           "device_type": a.device_type, "app_version": a.app_version, "port": a.port}
+    obj = {
+        "nb": 1,
+        "t": "announce",
+        "device_id": a.device_id,
+        "name": a.name,
+        "os": a.os,
+        "device_type": a.device_type,
+        "app_version": a.app_version,
+        "port": a.port,
+    }
     if a.hostname:
         obj["hostname"] = a.hostname
     return json.dumps(obj, separators=(",", ":")).encode()

@@ -1,4 +1,5 @@
 """Persistent store of paired devices (JSON, atomic writes, 0600). Phase 6 may move this into SQLite."""
+
 from __future__ import annotations
 
 import json
@@ -26,7 +27,7 @@ class TrustStore:
                         raise TrustStoreError(f"certificate does not match id for {fp[:12]}")
             except TrustStoreError:
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 raise TrustStoreError(f"cannot read trust store {self.path}: {e}") from e
 
     def _save(self) -> None:
@@ -35,14 +36,20 @@ class TrustStore:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"version": 1, "devices": self._devices}, f, indent=2)
-            f.flush(); os.fsync(f.fileno())
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
     def add(self, info: dict, pem: bytes) -> str:
         fp = fingerprint_pem(pem)
-        self._devices[fp] = {"pem": pem.decode(), "name": info.get("name", ""), "os": info.get("os", ""),
-                             "device_type": info.get("device_type", ""), "paired_at": int(time.time()),
-                             "blocked": False}
+        self._devices[fp] = {
+            "pem": pem.decode(),
+            "name": info.get("name", ""),
+            "os": info.get("os", ""),
+            "device_type": info.get("device_type", ""),
+            "paired_at": int(time.time()),
+            "blocked": False,
+        }
         self._save()
         return fp
 

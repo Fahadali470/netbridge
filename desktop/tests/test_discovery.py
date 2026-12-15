@@ -3,8 +3,7 @@ import json
 
 import pytest
 
-from netbridge.discovery.announce import (Announce, AnnounceError, decode_packet, encode_announce,
-                                          encode_query)
+from netbridge.discovery.announce import Announce, AnnounceError, decode_packet, encode_announce, encode_query
 from netbridge.discovery.registry import DeviceRegistry
 from netbridge.discovery.udp import UdpDiscovery
 
@@ -22,18 +21,66 @@ def test_packet_roundtrip():
     assert decode_packet(encode_query()) == ("query", None)
 
 
-@pytest.mark.parametrize("raw", [
-    b"", b"\xff", b"nope", b"[]", b'{"nb":2,"t":"announce"}', b'{"nb":1,"t":"zzz"}',
-    b"x" * 2000,
-    json.dumps({"nb": 1, "t": "announce", "device_id": "short", "name": "n", "os": "o",
-                "device_type": "d", "app_version": "1", "port": 5}).encode(),
-    json.dumps({"nb": 1, "t": "announce", "device_id": B, "name": "n", "os": "o",
-                "device_type": "d", "app_version": "1", "port": 0}).encode(),
-    json.dumps({"nb": 1, "t": "announce", "device_id": B, "name": "n", "os": "o",
-                "device_type": "d", "app_version": "1", "port": True}).encode(),
-    json.dumps({"nb": 1, "t": "announce", "device_id": B, "name": "x" * 100, "os": "o",
-                "device_type": "d", "app_version": "1", "port": 5}).encode(),
-])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"",
+        b"\xff",
+        b"nope",
+        b"[]",
+        b'{"nb":2,"t":"announce"}',
+        b'{"nb":1,"t":"zzz"}',
+        b"x" * 2000,
+        json.dumps(
+            {
+                "nb": 1,
+                "t": "announce",
+                "device_id": "short",
+                "name": "n",
+                "os": "o",
+                "device_type": "d",
+                "app_version": "1",
+                "port": 5,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "nb": 1,
+                "t": "announce",
+                "device_id": B,
+                "name": "n",
+                "os": "o",
+                "device_type": "d",
+                "app_version": "1",
+                "port": 0,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "nb": 1,
+                "t": "announce",
+                "device_id": B,
+                "name": "n",
+                "os": "o",
+                "device_type": "d",
+                "app_version": "1",
+                "port": True,
+            }
+        ).encode(),
+        json.dumps(
+            {
+                "nb": 1,
+                "t": "announce",
+                "device_id": B,
+                "name": "x" * 100,
+                "os": "o",
+                "device_type": "d",
+                "app_version": "1",
+                "port": 5,
+            }
+        ).encode(),
+    ],
+)
 def test_bad_packets(raw):
     with pytest.raises(AnnounceError):
         decode_packet(raw)
@@ -45,14 +92,15 @@ def test_registry_dedupe_ip_change_expiry():
     events = []
     r.listeners.append(lambda k, d: events.append(k))
     assert [e[0] for e in r.seen(ann(), "10.0.0.5")] == ["found"]
-    assert r.seen(ann(), "10.0.0.5", "mdns") == []            # same device via 2nd source: no dup
+    assert r.seen(ann(), "10.0.0.5", "mdns") == []  # same device via 2nd source: no dup
     assert len(r.devices()) == 1 and r.get(B).sources == {"udp", "mdns"}
-    assert [e[0] for e in r.seen(ann(), "10.0.0.9")] == ["updated"]   # IP change
+    assert [e[0] for e in r.seen(ann(), "10.0.0.9")] == ["updated"]  # IP change
     assert r.get(B).ip == "10.0.0.9"
-    t[0] = 5; assert r.expire() == []
+    t[0] = 5
+    assert r.expire() == []
     t[0] = 20
     assert [e[0] for e in r.expire()] == ["lost"] and not r.get(B).online
-    assert r.expire() == []                                    # not reported twice
+    assert r.expire() == []  # not reported twice
     assert [e[0] for e in r.seen(ann(), "10.0.0.9")] == ["back"]
     assert events == ["found", "updated", "lost", "back"]
 
@@ -63,11 +111,13 @@ def test_registry_ignores_self_and_touch_and_manual():
     assert r.seen(ann(did=A), "1.1.1.1") == [] and r.devices() == []
     r.set_manual(B, "192.168.1.50", 47000)
     assert r.get(B).manual and r.get(B).ip == "192.168.1.50"
-    r.seen(ann(), "10.0.0.9")                                  # discovery refines it
-    r.set_manual(B, "192.168.1.60", 47001)                     # user override of known device
+    r.seen(ann(), "10.0.0.9")  # discovery refines it
+    r.set_manual(B, "192.168.1.60", 47001)  # user override of known device
     assert (r.get(B).ip, r.get(B).port) == ("192.168.1.60", 47001)
-    t[0] = 9; r.touch(B); t[0] = 15
-    assert r.expire() == []                                    # touch extended liveness
+    t[0] = 9
+    r.touch(B)
+    t[0] = 15
+    assert r.expire() == []  # touch extended liveness
 
 
 def test_udp_discovery_between_two_instances_and_query_refresh():
@@ -83,15 +133,19 @@ def test_udp_discovery_between_two_instances_and_query_refresh():
         # refresh: C is a silent third party that only answers queries
         await db.stop()
         rc = DeviceRegistry("c" * 64, ttl=3)
-        dc = UdpDiscovery(rc, ann("c" * 64, "Tablet", 6002), listen_port=0, targets=[], interval=999, listen_host="127.0.0.1")
+        dc = UdpDiscovery(
+            rc, ann("c" * 64, "Tablet", 6002), listen_port=0, targets=[], interval=999, listen_host="127.0.0.1"
+        )
         pc = await dc.start()
         da.targets = [("127.0.0.1", pc)]
-        da._task.cancel()                                      # stop periodic announce; rely on query reply
+        da._task.cancel()  # stop periodic announce; rely on query reply
         await asyncio.sleep(0.05)
         da.refresh()
         await asyncio.sleep(0.3)
-        assert ra.get("c" * 64) and ra.get("c" * 64).name == "Tablet"   # reply to query reached A
-        await da.stop(); await dc.stop()
+        assert ra.get("c" * 64) and ra.get("c" * 64).name == "Tablet"  # reply to query reached A
+        await da.stop()
+        await dc.stop()
+
     asyncio.run(asyncio.wait_for(go(), 15))
 
 
@@ -107,14 +161,16 @@ def test_udp_flood_rate_limited_and_garbage_ignored():
         tr.sendto(encode_announce(ann()))
         await asyncio.sleep(0.3)
         assert d.dropped > 100
-        tr.close(); await d.stop()
+        tr.close()
+        await d.stop()
+
     asyncio.run(asyncio.wait_for(go(), 10))
 
 
 def test_hostname_roundtrip_optional_and_validated():
     a = Announce(B, "Phone", "android", "mobile", "0.1.0", 5000, "pixel-7")
     assert decode_packet(encode_announce(a))[1].hostname == "pixel-7"
-    assert decode_packet(encode_announce(ann()))[1].hostname == ""          # older senders omit it
+    assert decode_packet(encode_announce(ann()))[1].hostname == ""  # older senders omit it
     base = json.loads(encode_announce(ann()))
     for bad in ("x" * 65, "a\nb", 5):
         with pytest.raises(AnnounceError):
@@ -122,7 +178,9 @@ def test_hostname_roundtrip_optional_and_validated():
     r = DeviceRegistry(A)
     r.seen(a, "10.0.0.2")
     assert r.get(B).hostname == "pixel-7"
-    assert [e[0] for e in r.seen(Announce(B, "Phone", "android", "mobile", "0.1.0", 5000, "renamed"), "10.0.0.2")] == ["updated"]
+    assert [e[0] for e in r.seen(Announce(B, "Phone", "android", "mobile", "0.1.0", 5000, "renamed"), "10.0.0.2")] == [
+        "updated"
+    ]
 
 
 def test_registry_is_bounded_against_flood():

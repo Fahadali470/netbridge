@@ -1,5 +1,4 @@
 import json
-import sqlite3
 import threading
 
 import pytest
@@ -31,7 +30,9 @@ def test_fresh_db_version_and_reopen(tmp_path):
 
 def test_upgrade_from_old_version_keeps_data(tmp_path):
     p = tmp_path / "x.db"
-    db = Database(p); db.execute("INSERT INTO devices (device_id,pem,paired_at) VALUES ('d','p',1)"); db.close()
+    db = Database(p)
+    db.execute("INSERT INTO devices (device_id,pem,paired_at) VALUES ('d','p',1)")
+    db.close()
     extra = [*MIGRATIONS, ["ALTER TABLE devices ADD COLUMN note TEXT"]]
     db2 = Database(p, migrations=extra)
     assert db2.version == 2
@@ -52,7 +53,8 @@ def test_failed_migration_rolls_back(tmp_path):
 
 def test_newer_database_refused(tmp_path):
     p = tmp_path / "x.db"
-    db = Database(p, migrations=[*MIGRATIONS, ["CREATE TABLE z (a)"]]); db.close()
+    db = Database(p, migrations=[*MIGRATIONS, ["CREATE TABLE z (a)"]])
+    db.close()
     with pytest.raises(DatabaseError, match="newer"):
         Database(p)
 
@@ -92,7 +94,7 @@ def test_block_unblock_and_permission_gate(store, ids):
     store.set_blocked(fp, False)
     assert store.has_permission(fp, "clipboard")
     assert not store.has_permission("unknown", "files")
-    assert not store.has_permission(fp, "shell")           # unknown permission name never granted
+    assert not store.has_permission(fp, "shell")  # unknown permission name never granted
     with pytest.raises(DeviceError):
         store.set_permission(fp, "shell", True)
     with pytest.raises(KeyError):
@@ -101,10 +103,11 @@ def test_block_unblock_and_permission_gate(store, ids):
 
 def test_repair_keeps_choices_but_unblocks_and_updates_cert(store, ids):
     fp = store.add({"name": "P"}, ids[1].cert_pem)
-    store.set_permission(fp, "files", False); store.set_blocked(fp, True)
+    store.set_permission(fp, "files", False)
+    store.set_blocked(fp, True)
     store.add({"name": "P2"}, ids[1].cert_pem)
     assert not store.get(fp)["blocked"] and store.get(fp)["name"] == "P2"
-    assert store.permissions(fp)["files"] is False          # earlier user choice kept
+    assert store.permissions(fp)["files"] is False  # earlier user choice kept
 
 
 def test_remove_cascades(store, ids):
@@ -121,7 +124,8 @@ def test_history_touch_favorite(store, ids):
     h = store.history(fp)
     assert [e["event"] for e in h] == ["disconnected", "connected", "paired"]
     assert h[1]["ip"] == "10.0.0.2"
-    store.touch(fp, "10.0.0.3", 5000); store.touch(fp)       # second touch keeps ip/port
+    store.touch(fp, "10.0.0.3", 5000)
+    store.touch(fp)  # second touch keeps ip/port
     d = store.get(fp)
     assert d["last_ip"] == "10.0.0.3" and d["last_port"] == 5000 and d["last_seen"]
     store.set_favorite(fp, True)
@@ -136,9 +140,11 @@ def test_sql_injection_is_inert(store, ids):
 
 
 def test_apply_to_node_respects_block(store, ids):
-    fa = store.add({"name": "B"}, ids[1].cert_pem); fb = store.add({"name": "C"}, ids[2].cert_pem)
+    fa = store.add({"name": "B"}, ids[1].cert_pem)
+    fb = store.add({"name": "C"}, ids[2].cert_pem)
     store.set_blocked(fb, True)
-    node = Node(ids[0], "A"); store.apply_to(node)
+    node = Node(ids[0], "A")
+    store.apply_to(node)
     assert node.is_allowed(fa) and not node.is_allowed(fb)
 
 
@@ -151,10 +157,12 @@ def test_concurrent_writers(store, ids):
             for i in range(50):
                 store.record_event(fp, f"e{n}-{i}")
                 store.touch(fp, "1.1.1.1", n)
-        except Exception as e:  # noqa
+        except Exception as e:
             errs.append(e)
+
     ts = [threading.Thread(target=work, args=(n,)) for n in range(8)]
-    [t.start() for t in ts]; [t.join() for t in ts]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
     assert not errs and len(store.history(fp, 1000)) == 1 + 400
 
 
@@ -162,7 +170,8 @@ def test_import_legacy_json(tmp_path, store, ids):
     legacy = tmp_path / "trust.json"
     ts = TrustStore(legacy)
     ts.add({"name": "Old", "os": "linux"}, ids[1].cert_pem)
-    fb = ts.add({"name": "Blocked"}, ids[2].cert_pem); ts.set_blocked(fb, True)
+    fb = ts.add({"name": "Blocked"}, ids[2].cert_pem)
+    ts.set_blocked(fb, True)
     assert store.import_legacy_json(legacy) == 2
     assert store.get(ids[1].device_id)["name"] == "Old" and store.get(fb)["blocked"]
     assert not legacy.exists() and (tmp_path / "trust.json.imported").exists()
@@ -171,8 +180,10 @@ def test_import_legacy_json(tmp_path, store, ids):
 
 def test_import_legacy_rejects_tampered(tmp_path, store, ids):
     legacy = tmp_path / "trust.json"
-    ts = TrustStore(legacy); fp = ts.add({"name": "x"}, ids[1].cert_pem)
-    data = json.loads(legacy.read_text()); data["devices"][fp]["pem"] = ids[2].cert_pem.decode()
+    ts = TrustStore(legacy)
+    fp = ts.add({"name": "x"}, ids[1].cert_pem)
+    data = json.loads(legacy.read_text())
+    data["devices"][fp]["pem"] = ids[2].cert_pem.decode()
     legacy.write_text(json.dumps(data))
     with pytest.raises(DeviceError):
         store.import_legacy_json(legacy)

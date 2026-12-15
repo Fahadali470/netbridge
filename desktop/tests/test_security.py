@@ -9,8 +9,7 @@ import pytest
 from netbridge.net.protocol import Message
 from netbridge.security import identity as idm
 from netbridge.security.guards import ReplayError, ReplayGuard, TokenBucket
-from netbridge.security.pairing import (PairingExpired, PairingFailed, PairingSession,
-                                        compute_sas, new_nonce)
+from netbridge.security.pairing import PairingExpired, PairingFailed, PairingSession, compute_sas, new_nonce
 from netbridge.security.tls import client_context, peer_fingerprint, server_context
 
 
@@ -33,7 +32,9 @@ def test_identities_unique(ids):
 
 
 def _serve_once(ctx, result):
-    srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
     port = srv.getsockname()[1]
 
     def run():
@@ -42,11 +43,13 @@ def _serve_once(ctx, result):
             with ctx.wrap_socket(conn, server_side=True) as s:
                 result["peer"] = peer_fingerprint(s)
                 s.sendall(s.recv(4))
-        except Exception as e:  # noqa
+        except Exception as e:
             result["err"] = e
         finally:
             srv.close()
-    t = threading.Thread(target=run); t.start()
+
+    t = threading.Thread(target=run)
+    t.start()
     return port, t
 
 
@@ -81,7 +84,8 @@ def test_client_without_cert_rejected(ids):
     res = {}
     port, t = _serve_once(server_context(a, [b.cert_pem]), res)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
     with pytest.raises((ssl.SSLError, ConnectionError, OSError)):
         _connect(ctx, port)
     t.join()
@@ -133,7 +137,8 @@ def test_pairing_flow_and_expiry(ids):
     sa = PairingSession(a.device_id, b.device_id, _clock=lambda: t[0], created=0.0)
     sa.remote_nonce = "n"
     assert not sa.complete()
-    sa.confirm_local(sa.sas()); sa.confirm_remote()
+    sa.confirm_local(sa.sas())
+    sa.confirm_remote()
     assert sa.complete()
     with pytest.raises(PairingFailed):
         PairingSession(a.device_id, b.device_id, remote_nonce="n").confirm_local("000000x")
@@ -150,11 +155,12 @@ def _m(seq, id_="i", ts=1000):
 
 def test_replay_guard():
     g = ReplayGuard(now_ms=lambda: 1000)
-    g.check(_m(0, "a")); g.check(_m(1, "b"))
+    g.check(_m(0, "a"))
+    g.check(_m(1, "b"))
     with pytest.raises(ReplayError):
-        g.check(_m(1, "c"))            # seq not increasing
+        g.check(_m(1, "c"))  # seq not increasing
     with pytest.raises(ReplayError):
-        g.check(_m(0, "a"))            # replay of first
+        g.check(_m(0, "a"))  # replay of first
     with pytest.raises(ReplayError):
         g.check(_m(5, "d", ts=1000 + 120_000))  # too far in future
     with pytest.raises(ReplayError):

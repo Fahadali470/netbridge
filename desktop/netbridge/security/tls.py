@@ -5,12 +5,13 @@ Pairing mode: the server does not request a client certificate and the client
 does not verify the server; trust is established afterwards by comparing a
 short authentication string (see pairing.py).
 """
+
 from __future__ import annotations
 
 import os
 import ssl
 import tempfile
-from typing import Iterable
+from collections.abc import Iterable
 
 from .identity import Identity, fingerprint_der
 

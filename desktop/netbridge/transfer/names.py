@@ -1,4 +1,5 @@
 """Safe file names and collision-free finalization for received files."""
+
 from __future__ import annotations
 
 import os
@@ -15,7 +16,7 @@ _BIDI = re.compile("[\u202a-\u202e\u2066-\u2069\u200e\u200f]")
 def sanitize_filename(name: str, max_bytes: int = 255) -> str:
     """Return a name that is safe to create on Windows, Linux and Android. Never contains a path."""
     name = unicodedata.normalize("NFC", name)
-    name = re.split(r"[\\/]", name)[-1]            # drop any directory part, both separator styles
+    name = re.split(r"[\\/]", name)[-1]  # drop any directory part, both separator styles
     name = _BIDI.sub("", name)
     name = _BAD_CHARS.sub("_", name)
     name = name.strip(" ").rstrip(". ")

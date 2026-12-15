@@ -1,11 +1,12 @@
 """SQLite access with versioned migrations (PRAGMA user_version). Thread-safe via one lock."""
+
 from __future__ import annotations
 
 import sqlite3
 import threading
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Sequence
 
 # Each migration is a list of statements, applied in one transaction. Never edit an applied one; append a new one.
 MIGRATIONS: list[Sequence[str]] = [

@@ -8,6 +8,7 @@
   a side trusts the peer only after its own user confirmed AND the peer's confirm arrived.
 The commit stops an attacker from grinding a nonce to force equal codes on both legs.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -16,7 +17,7 @@ import hmac
 import inspect
 import logging
 import re
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from cryptography import x509
 
@@ -77,8 +78,13 @@ def _stage(msg, kinds: tuple[str, ...], stage: tuple[str, ...]) -> Message:
 
 
 class PairingService:
-    def __init__(self, node: Node, confirm: ConfirmCb,
-                 on_paired: Callable[[dict, bytes], Awaitable | None] | None = None, ttl: float = 120.0):
+    def __init__(
+        self,
+        node: Node,
+        confirm: ConfirmCb,
+        on_paired: Callable[[dict, bytes], Awaitable | None] | None = None,
+        ttl: float = 120.0,
+    ):
         self.node, self.confirm, self.on_paired, self.ttl = node, confirm, on_paired, ttl
         self._server: asyncio.AbstractServer | None = None
         self._busy = False
@@ -86,8 +92,13 @@ class PairingService:
 
     def _own_info(self) -> dict:
         n = self.node
-        return {"cert_pem": n.identity.cert_pem.decode(), "name": n.name, "os": n.os_name,
-                "device_type": n.device_type, "app_version": APP_VERSION}
+        return {
+            "cert_pem": n.identity.cert_pem.decode(),
+            "name": n.name,
+            "os": n.os_name,
+            "device_type": n.device_type,
+            "app_version": APP_VERSION,
+        }
 
     async def _finish(self, info: dict, pem: bytes) -> None:
         self.node.trust(pem)
@@ -117,7 +128,7 @@ class PairingService:
         sess = Session(reader, writer, "", idle_timeout=self.ttl)
         try:
             await asyncio.wait_for(self._serve(sess), self.ttl)
-        except (PairingError, SessionClosed, ProtocolError, ConnectionError, OSError, asyncio.TimeoutError) as e:
+        except (TimeoutError, PairingError, SessionClosed, ProtocolError, ConnectionError, OSError) as e:
             log.warning("pairing (listener) failed: %s", e)
         finally:
             self._busy = False
@@ -148,14 +159,16 @@ class PairingService:
         """Returns the peer's info dict once both users confirmed the codes."""
         ctx = client_context(self.node.identity, pairing=True)
         reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=ctx, ssl_handshake_timeout=10), 10)
+            asyncio.open_connection(host, port, ssl=ctx, ssl_handshake_timeout=10), 10
+        )
         ssl_obj = writer.get_extra_info("ssl_object")
         from netbridge.security.identity import fingerprint_der
+
         tls_fp = fingerprint_der(ssl_obj.getpeercert(binary_form=True))
         sess = Session(reader, writer, tls_fp, idle_timeout=self.ttl)
         try:
             return await asyncio.wait_for(self._initiate(sess, tls_fp), self.ttl)
-        except asyncio.TimeoutError as e:
+        except TimeoutError as e:
             raise PairingError("pairing timed out") from e
         except (SessionClosed, ProtocolError) as e:
             raise PairingError(str(e)) from e
@@ -179,8 +192,9 @@ class PairingService:
         return peer_info
 
     # ---- shared tail ------------------------------------------------------
-    async def _decide_and_finish(self, sess, ps: PairingSession, peer_info, peer_pem,
-                                 send_type: str, recv_type: str) -> None:
+    async def _decide_and_finish(
+        self, sess, ps: PairingSession, peer_info, peer_pem, send_type: str, recv_type: str
+    ) -> None:
         sas = ps.sas()
         ok = await self.confirm(peer_info, sas)
         if not ok:

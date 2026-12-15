@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import ssl
 import stat
 
 import pytest
@@ -54,12 +53,16 @@ def test_pairing_success_then_mutual_tls(ids):
         # now a normal pinned session works, using the live listener that learned the new cert
         got = asyncio.Event()
 
-        async def on_sess(s): got.set()
+        async def on_sess(s):
+            got.set()
+
         na.on_session = on_sess
         p2 = await na.start("127.0.0.1")
         s = await nb.connect("127.0.0.1", p2, ids[0].cert_pem)
         await asyncio.wait_for(got.wait(), 5)
-        await s.close(); await na.stop()
+        await s.close()
+        await na.stop()
+
     run(go())
 
 
@@ -72,18 +75,20 @@ def test_listener_user_declines(ids):
         assert not na.is_allowed(ids[1].device_id) and not nb.is_allowed(ids[0].device_id)
         assert not ra["paired"] and not rb["paired"]
         await sa.stop()
+
     run(go())
 
 
 def test_initiator_user_declines(ids):
     async def go():
-        (na, sa, ra), (nb, sb, rb) = mk(ids[0], "A"), mk(ids[1], "B", answer=False)
+        (na, sa, _ra), (nb, sb, _rb) = mk(ids[0], "A"), mk(ids[1], "B", answer=False)
         port = await sa.start("127.0.0.1")
         with pytest.raises(PairingRejected):
             await sb.pair_with("127.0.0.1", port)
         await asyncio.sleep(0.2)
         assert not na.is_allowed(ids[1].device_id) and not nb.is_allowed(ids[0].device_id)
         await sa.stop()
+
     run(go())
 
 
@@ -95,8 +100,15 @@ async def raw_pairing_client(ident, port):
 
 
 def _init_body(ident, nonce, name="evil"):
-    return {"stage": "init", "commit": _commit(nonce, ident.device_id), "cert_pem": ident.cert_pem.decode(),
-            "name": name, "os": "x", "device_type": "x", "app_version": "1"}
+    return {
+        "stage": "init",
+        "commit": _commit(nonce, ident.device_id),
+        "cert_pem": ident.cert_pem.decode(),
+        "name": name,
+        "os": "x",
+        "device_type": "x",
+        "app_version": "1",
+    }
 
 
 def test_reveal_not_matching_commit_rejected(ids):
@@ -112,6 +124,7 @@ def test_reveal_not_matching_commit_rejected(ids):
             await s.recv(3)
         assert ra["sas"] is None and not na.is_allowed(ids[1].device_id)
         await sa.stop()
+
     run(go())
 
 
@@ -136,6 +149,7 @@ def test_bad_certificates_and_fields_rejected(ids):
             await asyncio.sleep(0.05)
         assert ra["sas"] is None
         await sa.stop()
+
     run(go())
 
 
@@ -148,11 +162,13 @@ def test_wrong_first_message_rejected(ids):
         with pytest.raises(SessionClosed):
             await s.recv(3)
         await sa.stop()
+
     run(go())
 
 
 def test_offer_cert_must_match_tls_cert(ids):
     """A server that terminates TLS with one cert but offers another is rejected by the client."""
+
     async def go():
         nb, sb, rb = mk(ids[1], "B")
         ctx = server_context(ids[2], pairing=True)  # TLS cert = C
@@ -161,20 +177,32 @@ def test_offer_cert_must_match_tls_cert(ids):
             s = Session(r, w, "", 3)
             try:
                 await s.recv(3)
-                await s.send("pair_response", {"stage": "offer", "nonce": new_nonce(),
-                                               "cert_pem": ids[0].cert_pem.decode(),  # offers A's cert
-                                               "name": "A", "os": "x", "device_type": "x", "app_version": "1"})
+                await s.send(
+                    "pair_response",
+                    {
+                        "stage": "offer",
+                        "nonce": new_nonce(),
+                        "cert_pem": ids[0].cert_pem.decode(),  # offers A's cert
+                        "name": "A",
+                        "os": "x",
+                        "device_type": "x",
+                        "app_version": "1",
+                    },
+                )
                 await s.recv(3)
             except Exception:
                 pass
             finally:
                 await s.close()
+
         srv = await asyncio.start_server(handler, "127.0.0.1", 0, ssl=ctx)
         port = srv.sockets[0].getsockname()[1]
         with pytest.raises(PairingError, match="TLS"):
             await sb.pair_with("127.0.0.1", port)
         assert rb["sas"] is None and not nb.is_allowed(ids[0].device_id)
-        srv.close(); await srv.wait_closed()
+        srv.close()
+        await srv.wait_closed()
+
     run(go())
 
 
@@ -185,6 +213,7 @@ def test_self_pairing_rejected(ids):
         with pytest.raises(PairingError):
             await sa.pair_with("127.0.0.1", port)
         await sa.stop()
+
     run(go())
 
 
@@ -200,6 +229,7 @@ def test_stalled_peer_times_out_and_listener_recovers(ids):
         await sb.pair_with("127.0.0.1", port)
         assert na.is_allowed(ids[1].device_id)
         await sa.stop()
+
     run(go())
 
 
@@ -221,11 +251,13 @@ def test_only_one_pairing_at_a_time(ids):
         await t1
         assert na.is_allowed(ids[1].device_id) and not na.is_allowed(ids[2].device_id)
         await sa.stop()
+
     run(go())
 
 
 def test_mitm_relay_yields_different_codes(ids):
     """A pairs with attacker M, M pairs with B. The users compare codes and see a mismatch."""
+
     async def go():
         a, b, m = ids
         (nM1, sM1, rM1) = mk(m, "M-for-A")
@@ -236,8 +268,10 @@ def test_mitm_relay_yields_different_codes(ids):
         # attacker leg 2 runs as initiator against B, leg 1 is A initiating against M
         await asyncio.gather(sA.pair_with("127.0.0.1", pM), sM2.pair_with("127.0.0.1", pB))
         assert rA["sas"] == rM1["sas"] and rM2["sas"] == rB["sas"]
-        assert rA["sas"] != rB["sas"]   # what the humans on A and B compare
-        await sM1.stop(); await sB.stop()
+        assert rA["sas"] != rB["sas"]  # what the humans on A and B compare
+        await sM1.stop()
+        await sB.stop()
+
     run(go())
 
 
@@ -253,7 +287,7 @@ def test_trust_store(tmp_path, ids):
     ts2.set_blocked(fp, True)
     node = Node(ids[0], "A")
     TrustStore(p).apply_to(node)
-    assert not node.is_allowed(fp)           # blocked persisted
+    assert not node.is_allowed(fp)  # blocked persisted
     ts2.set_blocked(fp, False)
     TrustStore(p).apply_to(node)
     assert node.is_allowed(fp)
@@ -265,7 +299,7 @@ def test_trust_store_tamper_and_corruption(tmp_path, ids):
     ts = TrustStore(p)
     fp = ts.add({"name": "x"}, ids[1].cert_pem)
     data = json.loads(p.read_text())
-    data["devices"][fp]["pem"] = ids[2].cert_pem.decode()   # swap in another cert under the same id
+    data["devices"][fp]["pem"] = ids[2].cert_pem.decode()  # swap in another cert under the same id
     p.write_text(json.dumps(data))
     with pytest.raises(TrustStoreError):
         TrustStore(p)

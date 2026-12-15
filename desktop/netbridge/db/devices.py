@@ -1,4 +1,5 @@
 """Paired-device storage: identity certs, alias, block/favorite, permissions, connection history."""
+
 from __future__ import annotations
 
 import json
@@ -13,6 +14,7 @@ from .database import Database
 PERMISSIONS = ("files", "clipboard", "info", "notifications")
 # Secure defaults: a newly paired device may send files (still subject to the receive-confirmation
 # setting) and notifications; clipboard and device info are opt-in.
+_List = list  # DeviceStore.list() shadows the builtin inside the class body
 DEFAULT_PERMISSIONS = {"files": True, "clipboard": False, "info": False, "notifications": True}
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -35,8 +37,16 @@ class DeviceStore:
                    VALUES (?,?,?,?,?,?,?)
                    ON CONFLICT(device_id) DO UPDATE SET pem=excluded.pem, name=excluded.name, os=excluded.os,
                      device_type=excluded.device_type, app_version=excluded.app_version, blocked=0""",
-                (fp, pem.decode(), info.get("name", ""), info.get("os", ""),
-                 info.get("device_type", ""), info.get("app_version", ""), now))
+                (
+                    fp,
+                    pem.decode(),
+                    info.get("name", ""),
+                    info.get("os", ""),
+                    info.get("device_type", ""),
+                    info.get("app_version", ""),
+                    now,
+                ),
+            )
             for perm, allowed in DEFAULT_PERMISSIONS.items():  # re-pairing never widens existing choices
                 c.execute("INSERT OR IGNORE INTO permissions VALUES (?,?,?)", (fp, perm, int(allowed)))
             c.execute("INSERT INTO connection_history (device_id, ts, event) VALUES (?,?,?)", (fp, now, "paired"))
@@ -69,8 +79,11 @@ class DeviceStore:
         self.db.execute("UPDATE devices SET favorite=? WHERE device_id=?", (int(favorite), fp))
 
     def touch(self, fp: str, ip: str | None = None, port: int | None = None) -> None:
-        self.db.execute("UPDATE devices SET last_seen=?, last_ip=COALESCE(?, last_ip), last_port=COALESCE(?, last_port)"
-                        " WHERE device_id=?", (int(time.time()), ip, port, fp))
+        self.db.execute(
+            "UPDATE devices SET last_seen=?, last_ip=COALESCE(?, last_ip), last_port=COALESCE(?, last_port)"
+            " WHERE device_id=?",
+            (int(time.time()), ip, port, fp),
+        )
 
     # ---- reading ------------------------------------------------------------
     def get(self, fp: str) -> dict | None:
@@ -78,7 +91,9 @@ class DeviceStore:
         return self._row(rows[0]) if rows else None
 
     def list(self) -> dict[str, dict]:
-        return {r["device_id"]: self._row(r) for r in self.db.query("SELECT * FROM devices ORDER BY paired_at, device_id")}
+        return {
+            r["device_id"]: self._row(r) for r in self.db.query("SELECT * FROM devices ORDER BY paired_at, device_id")
+        }
 
     @staticmethod
     def _row(r) -> dict:
@@ -104,30 +119,42 @@ class DeviceStore:
         if perm not in PERMISSIONS:
             raise DeviceError(f"unknown permission: {perm}")
         self._require(fp)
-        self.db.execute("INSERT INTO permissions VALUES (?,?,?) ON CONFLICT(device_id, perm) DO UPDATE SET allowed=excluded.allowed",
-                        (fp, perm, int(allowed)))
+        self.db.execute(
+            "INSERT INTO permissions VALUES (?,?,?) ON CONFLICT(device_id, perm) DO UPDATE SET allowed=excluded.allowed",
+            (fp, perm, int(allowed)),
+        )
         self.record_event(fp, "permission", detail=f"{perm}={'on' if allowed else 'off'}")
 
     def permissions(self, fp: str) -> dict[str, bool]:
-        got = {r["perm"]: bool(r["allowed"]) for r in self.db.query("SELECT perm, allowed FROM permissions WHERE device_id=?", (fp,))}
+        got = {
+            r["perm"]: bool(r["allowed"])
+            for r in self.db.query("SELECT perm, allowed FROM permissions WHERE device_id=?", (fp,))
+        }
         return {p: got.get(p, False) for p in PERMISSIONS}
 
     def has_permission(self, fp: str, perm: str) -> bool:
         """False for unknown devices, blocked devices, unknown permission names, or anything not granted."""
         if perm not in PERMISSIONS:
             return False
-        rows = self.db.query("""SELECT p.allowed FROM devices d JOIN permissions p ON p.device_id=d.device_id
-                                WHERE d.device_id=? AND p.perm=? AND d.blocked=0""", (fp, perm))
+        rows = self.db.query(
+            """SELECT p.allowed FROM devices d JOIN permissions p ON p.device_id=d.device_id
+                                WHERE d.device_id=? AND p.perm=? AND d.blocked=0""",
+            (fp, perm),
+        )
         return bool(rows and rows[0]["allowed"])
 
     # ---- history -------------------------------------------------------------
     def record_event(self, fp: str, event: str, ip: str | None = None, detail: str | None = None) -> None:
-        self.db.execute("INSERT INTO connection_history (device_id, ts, event, ip, detail) VALUES (?,?,?,?,?)",
-                        (fp, int(time.time()), event, ip, detail))
+        self.db.execute(
+            "INSERT INTO connection_history (device_id, ts, event, ip, detail) VALUES (?,?,?,?,?)",
+            (fp, int(time.time()), event, ip, detail),
+        )
 
-    def history(self, fp: str, limit: int = 100) -> list[dict]:
-        rows = self.db.query("SELECT ts, event, ip, detail FROM connection_history WHERE device_id=? ORDER BY id DESC LIMIT ?",
-                             (fp, max(1, min(limit, 1000))))
+    def history(self, fp: str, limit: int = 100) -> _List[dict]:
+        rows = self.db.query(
+            "SELECT ts, event, ip, detail FROM connection_history WHERE device_id=? ORDER BY id DESC LIMIT ?",
+            (fp, max(1, min(limit, 1000))),
+        )
         return [dict(r) for r in rows]
 
     # ---- migration from the Phase 4 JSON store -------------------------------

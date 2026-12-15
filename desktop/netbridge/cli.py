@@ -1,13 +1,14 @@
 """Developer CLI for exercising NetBridge on real machines.
 
-  python -m netbridge.cli --data-dir ~/.netbridge --name Laptop id
-  python -m netbridge.cli ... pair-listen            # show a code, wait for a peer
-  python -m netbridge.cli ... pair HOST PORT         # pair with a listening peer
-  python -m netbridge.cli ... devices
-  python -m netbridge.cli ... listen [--duration S]  # accept sessions + run discovery
-  python -m netbridge.cli ... ping HOST PORT DEVICE_ID
-  python -m netbridge.cli ... discover [--duration S]
+python -m netbridge.cli --data-dir ~/.netbridge --name Laptop id
+python -m netbridge.cli ... pair-listen            # show a code, wait for a peer
+python -m netbridge.cli ... pair HOST PORT         # pair with a listening peer
+python -m netbridge.cli ... devices
+python -m netbridge.cli ... listen [--duration S]  # accept sessions + run discovery
+python -m netbridge.cli ... ping HOST PORT DEVICE_ID
+python -m netbridge.cli ... discover [--duration S]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -17,15 +18,16 @@ import socket
 import sys
 from pathlib import Path
 
+from netbridge.core.paths import default_data_dir
+from netbridge.db.database import Database
+from netbridge.db.devices import PERMISSIONS, DeviceError, DeviceStore
 from netbridge.discovery.announce import DISCOVERY_PORT, Announce
 from netbridge.discovery.registry import DeviceRegistry
 from netbridge.discovery.udp import UdpDiscovery
 from netbridge.net.node import APP_VERSION, Node
 from netbridge.net.pairing_flow import PairingError, PairingService
-from netbridge.transfer.engine import TRANSFER_TYPES, TransferError, TransferManager, TransferState
 from netbridge.security import identity as idm
-from netbridge.db.database import Database
-from netbridge.db.devices import DeviceError, DeviceStore, PERMISSIONS
+from netbridge.transfer.engine import TRANSFER_TYPES, TransferError, TransferManager, TransferState
 
 
 def out(*a) -> None:
@@ -71,7 +73,7 @@ def resolve_id(ts: DeviceStore, prefix: str) -> str | None:
 
 
 def make_reporter(ts: DeviceStore, fp: str):
-    last = {}
+    last: dict[str, int] = {}
 
     def report(st: TransferState) -> None:
         if st.state in ("done", "failed", "cancelled", "rejected"):
@@ -82,6 +84,7 @@ def make_reporter(ts: DeviceStore, fp: str):
             if last.get(st.transfer_id) != pct:
                 last[st.transfer_id] = pct
                 out(f"PROGRESS {st.direction} {st.name} {pct}% {st.speed / 1e6:.1f} MB/s")
+
     return report
 
 
@@ -94,17 +97,28 @@ async def cmd_listen(args, node: Node, ts: DeviceStore) -> int:
     port = await node.start(args.host, args.port)
     out(f"LISTENING {port}")
     reg = DeviceRegistry(node.identity.device_id, ttl=args.ttl)
-    reg.listeners.append(lambda k, d: out(f"DEVICE {k} {d.name} host={d.hostname or '-'} {d.ip}:{d.port} online={d.online}"))
-    ann = Announce(node.identity.device_id, node.name, node.os_name, node.device_type, APP_VERSION, port,
-                   socket.gethostname()[:64])
-    udp = UdpDiscovery(reg, ann, listen_port=args.udp_port, interval=args.interval,
-                       targets=[parse_target(t) for t in args.udp_target] or None)
+    reg.listeners.append(
+        lambda k, d: out(f"DEVICE {k} {d.name} host={d.hostname or '-'} {d.ip}:{d.port} online={d.online}")
+    )
+    ann = Announce(
+        node.identity.device_id, node.name, node.os_name, node.device_type, APP_VERSION, port, socket.gethostname()[:64]
+    )
+    udp = UdpDiscovery(
+        reg,
+        ann,
+        listen_port=args.udp_port,
+        interval=args.interval,
+        targets=[parse_target(t) for t in args.udp_target] or None,
+    )
     out(f"DISCOVERY udp={await udp.start()}")
     mdns = None
     if not args.no_mdns:
         from netbridge.discovery.mdns import MdnsDiscovery
+
         mdns = MdnsDiscovery(reg, ann, advertise_ip=args.advertise_ip or _local_ip())
         await mdns.start()
+
+    download_dir = Path(args.download_dir)  # already expanded in main()
 
     async def on_sess(s):
         out(f"SESSION {s.peer_info.get('name')} {s.peer_info.get('device_id', '')[:12]}")
@@ -116,21 +130,28 @@ async def cmd_listen(args, node: Node, ts: DeviceStore) -> int:
                 return True
             out(f"OFFER {info['name']} {info['size']} bytes from {info['peer'].get('name')}. Accept? [y/N]")
             return await ask("")
-        mgr = TransferManager(s, Path(args.download_dir).expanduser(), decide,
-                              allowed=lambda: ts.has_permission(s.peer_fp, "files"),
-                              on_update=make_reporter(ts, s.peer_fp))
+
+        mgr = TransferManager(
+            s,
+            download_dir,
+            decide,
+            allowed=lambda: ts.has_permission(s.peer_fp, "files"),
+            on_update=make_reporter(ts, s.peer_fp),
+        )
 
         async def hm(sess, m):
             if m.type in TRANSFER_TYPES:
                 await mgr.on_message(sess, m)
             else:
                 out(f"MESSAGE {m.type} {m.body}")
+
         try:
             reason = await s.run(hm, mgr.on_data, heartbeat=None)
         finally:
             mgr.abort_all()
         ts.record_event(s.peer_fp, "disconnected", detail=reason)
         out(f"SESSION_CLOSED {reason}")
+
     node.on_session = on_sess
     try:
         await asyncio.sleep(args.duration) if args.duration else await asyncio.Event().wait()
@@ -163,26 +184,26 @@ async def main_async(args) -> int:
             out(f"{fp} {d['display_name']} {d['os']} {'BLOCKED' if d['blocked'] else 'ok'}")
         return 0
     if args.cmd in ("rename", "block", "unblock", "remove", "perm", "history"):
-        fp = resolve_id(ts, args.device_id)
-        if fp is None:
+        dev_id = resolve_id(ts, args.device_id)
+        if dev_id is None:
             out("UNKNOWN_DEVICE")
             return 2
         try:
             if args.cmd == "rename":
-                ts.rename(fp, args.alias)
+                ts.rename(dev_id, args.alias)
             elif args.cmd == "block":
-                ts.set_blocked(fp, True)
+                ts.set_blocked(dev_id, True)
             elif args.cmd == "unblock":
-                ts.set_blocked(fp, False)
+                ts.set_blocked(dev_id, False)
             elif args.cmd == "remove":
-                ts.remove(fp)
+                ts.remove(dev_id)
             elif args.cmd == "perm":
                 if args.value is None:
-                    out(" ".join(f"{k}={'on' if v else 'off'}" for k, v in ts.permissions(fp).items()))
+                    out(" ".join(f"{k}={'on' if v else 'off'}" for k, v in ts.permissions(dev_id).items()))
                 else:
-                    ts.set_permission(fp, args.perm, args.value == "on")
+                    ts.set_permission(dev_id, args.perm, args.value == "on")
             elif args.cmd == "history":
-                for e in ts.history(fp, 20):
+                for e in ts.history(dev_id, 20):
                     out(" ".join(str(x) for x in (e["ts"], e["event"], e["ip"], e["detail"]) if x))
         except DeviceError as e:
             out(f"ERROR {e}")
@@ -209,26 +230,29 @@ async def main_async(args) -> int:
             return 1
         return 0
     if args.cmd == "ping":
-        fp = resolve_id(ts, args.device_id)
-        if fp is None:
+        peer_id = resolve_id(ts, args.device_id)
+        if peer_id is None:
             out("UNKNOWN_DEVICE (pair first)")
             return 2
-        sess = await node.connect(args.host, args.port, ts.pem(fp))
+        sess = await node.connect(args.host, args.port, ts.pem(peer_id))
         task = asyncio.create_task(sess.run(lambda *_: asyncio.sleep(0), heartbeat=0.2))
         await asyncio.sleep(1.0)
         out(f"RTT {sess.rtt_ms:.2f} ms peer={sess.peer_info['name']}" if sess.rtt_ms is not None else "NO_RTT")
-        await sess.close(); await task
+        await sess.close()
+        await task
         return 0
     if args.cmd == "send":
-        fp = resolve_id(ts, args.device_id)
-        if fp is None:
+        peer_id = resolve_id(ts, args.device_id)
+        if peer_id is None:
             out("UNKNOWN_DEVICE (pair first)")
             return 2
-        sess = await node.connect(args.host, args.port, ts.pem(fp))
+        sess = await node.connect(args.host, args.port, ts.pem(peer_id))
+        send_dir = Path(args.data_dir) / "downloads"  # never used: this command refuses incoming files
 
         async def refuse(info: dict) -> bool:
-            return False                      # the send command does not receive files
-        mgr = TransferManager(sess, Path(args.data_dir).expanduser() / "downloads", refuse, on_update=make_reporter(ts, fp))
+            return False  # the send command does not receive files
+
+        mgr = TransferManager(sess, send_dir, refuse, on_update=make_reporter(ts, peer_id))
         task = asyncio.create_task(sess.run(mgr.on_message, mgr.on_data, heartbeat=None))
         rc = 0
         try:
@@ -249,7 +273,8 @@ async def main_async(args) -> int:
         reg.listeners.append(lambda k, d: out(f"DEVICE {k} {d.name} {d.os} {d.ip}:{d.port}"))
         ann = Announce(node.identity.device_id, node.name, node.os_name, node.device_type, APP_VERSION, 1)
         udp = UdpDiscovery(reg, ann, targets=None)
-        await udp.start(); udp.refresh()
+        await udp.start()
+        udp.refresh()
         await asyncio.sleep(args.duration)
         await udp.stop()
         return 0
@@ -260,39 +285,60 @@ async def main_async(args) -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="netbridge")
-    p.add_argument("--data-dir", default="~/.netbridge")
+    p.add_argument("--data-dir", default=str(default_data_dir()), help="default: %(default)s")
     p.add_argument("--name", default=socket.gethostname())
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("id")
     sub.add_parser("devices")
-    s = sub.add_parser("rename"); s.add_argument("device_id"); s.add_argument("alias")
+    s = sub.add_parser("rename")
+    s.add_argument("device_id")
+    s.add_argument("alias")
     for c in ("block", "unblock", "remove", "history"):
         sub.add_parser(c).add_argument("device_id")
-    s = sub.add_parser("perm"); s.add_argument("device_id")
-    s.add_argument("perm", nargs="?", choices=PERMISSIONS); s.add_argument("value", nargs="?", choices=("on", "off"))
+    s = sub.add_parser("perm")
+    s.add_argument("device_id")
+    s.add_argument("perm", nargs="?", choices=PERMISSIONS)
+    s.add_argument("value", nargs="?", choices=("on", "off"))
     s = sub.add_parser("pair-listen")
-    s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=0)
-    s.add_argument("--timeout", type=float, default=120); s.add_argument("--once", action="store_true")
+    s.add_argument("--host", default="0.0.0.0")
+    s.add_argument("--port", type=int, default=0)
+    s.add_argument("--timeout", type=float, default=120)
+    s.add_argument("--once", action="store_true")
     s = sub.add_parser("pair")
-    s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("--timeout", type=float, default=120)
+    s.add_argument("host")
+    s.add_argument("port", type=int)
+    s.add_argument("--timeout", type=float, default=120)
     s = sub.add_parser("ping")
-    s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("device_id")
+    s.add_argument("host")
+    s.add_argument("port", type=int)
+    s.add_argument("device_id")
     s = sub.add_parser("send")
-    s.add_argument("host"); s.add_argument("port", type=int); s.add_argument("device_id"); s.add_argument("files", nargs="+")
+    s.add_argument("host")
+    s.add_argument("port", type=int)
+    s.add_argument("device_id")
+    s.add_argument("files", nargs="+")
     s = sub.add_parser("discover")
     s.add_argument("--duration", type=float, default=5)
     s = sub.add_parser("listen")
-    s.add_argument("--host", default="0.0.0.0"); s.add_argument("--port", type=int, default=0)
+    s.add_argument("--host", default="0.0.0.0")
+    s.add_argument("--port", type=int, default=0)
     s.add_argument("--duration", type=float, default=0)
     s.add_argument("--udp-port", type=int, default=DISCOVERY_PORT)
     s.add_argument("--udp-target", action="append", default=[], help="HOST:PORT, repeatable (default: broadcast)")
-    s.add_argument("--interval", type=float, default=5.0); s.add_argument("--ttl", type=float, default=15.0)
-    s.add_argument("--no-mdns", action="store_true"); s.add_argument("--advertise-ip")
+    s.add_argument("--interval", type=float, default=5.0)
+    s.add_argument("--ttl", type=float, default=15.0)
+    s.add_argument("--no-mdns", action="store_true")
+    s.add_argument("--advertise-ip")
     s.add_argument("--download-dir", default="~/NetBridge")
-    s.add_argument("--auto-accept", action="store_true",
-                   help="accept every file offered by a paired device that has the files permission (no prompt)")
+    s.add_argument(
+        "--auto-accept",
+        action="store_true",
+        help="accept every file offered by a paired device that has the files permission (no prompt)",
+    )
     args = p.parse_args(argv)
+    if getattr(args, "download_dir", None):
+        args.download_dir = str(Path(args.download_dir).expanduser())
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     try:
         return asyncio.run(main_async(args))

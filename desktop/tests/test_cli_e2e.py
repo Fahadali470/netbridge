@@ -1,4 +1,5 @@
 """End-to-end: three real OS processes (two pairing, then a pinned session) through the CLI."""
+
 import os
 import re
 import subprocess
@@ -11,9 +12,15 @@ ENV = {**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(__file__))}
 
 
 def spawn(data_dir, name, *args):
-    return subprocess.Popen([PY, "-m", "netbridge.cli", "--data-dir", str(data_dir), "--name", name, *args],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, env=ENV, bufsize=1)
+    return subprocess.Popen(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(data_dir), "--name", name, *args],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=ENV,
+        bufsize=1,
+    )
 
 
 def stop(proc):
@@ -41,14 +48,14 @@ class Reader:
         try:
             for line in self.proc.stdout:
                 self.lines.append(line.rstrip())
-        except ValueError:      # pipe closed by stop()
+        except ValueError:  # pipe closed by stop()
             pass
 
     def wait_for(self, pattern, timeout=15):
         end = time.time() + timeout
         while time.time() < end:
-            for l in self.lines:
-                m = re.search(pattern, l)
+            for line in self.lines:
+                m = re.search(pattern, line)
                 if m:
                     return m
             time.sleep(0.05)
@@ -57,8 +64,9 @@ class Reader:
 
 def test_pair_then_ping_via_cli(tmp_path):
     da, db = tmp_path / "a", tmp_path / "b"
-    ida = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(da), "--name", "A", "id"],
-                         capture_output=True, text=True, env=ENV).stdout.strip()
+    ida = subprocess.run(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(da), "--name", "A", "id"], capture_output=True, text=True, env=ENV
+    ).stdout.strip()
     assert len(ida) == 64
     listener = spawn(da, "A", "pair-listen", "--host", "127.0.0.1", "--timeout", "30")
     rl = Reader(listener)
@@ -68,43 +76,79 @@ def test_pair_then_ping_via_cli(tmp_path):
     sas_a = rl.wait_for(r"SAS (\d{6})").group(1)
     sas_b = rp.wait_for(r"SAS (\d{6})").group(1)
     assert sas_a == sas_b
-    listener.stdin.write("y\n"); listener.stdin.flush()
-    pairer.stdin.write("y\n"); pairer.stdin.flush()
-    rl.wait_for(r"PAIRED "); rp.wait_for(r"PAIRED ")
+    listener.stdin.write("y\n")
+    listener.stdin.flush()
+    pairer.stdin.write("y\n")
+    pairer.stdin.flush()
+    rl.wait_for(r"PAIRED ")
+    rp.wait_for(r"PAIRED ")
     assert pairer.wait(10) == 0
-    stop(pairer); stop(listener)
+    stop(pairer)
+    stop(listener)
 
-    devs = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "devices"],
-                          capture_output=True, text=True, env=ENV).stdout
+    devs = subprocess.run(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "devices"],
+        capture_output=True,
+        text=True,
+        env=ENV,
+    ).stdout
     assert ida in devs
     # B's identity persisted on disk by pairing; A must trust B in a fresh process too
-    srv = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0",
-                "--udp-target", "127.0.0.1:9", "--duration", "20")
+    srv = spawn(
+        da,
+        "A",
+        "listen",
+        "--host",
+        "127.0.0.1",
+        "--no-mdns",
+        "--udp-port",
+        "0",
+        "--udp-target",
+        "127.0.0.1:9",
+        "--duration",
+        "20",
+    )
     rs = Reader(srv)
     lport = rs.wait_for(r"LISTENING (\d+)").group(1)
-    res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "ping",
-                          "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
+    res = subprocess.run(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(db), "--name", "B", "ping", "127.0.0.1", lport, ida],
+        capture_output=True,
+        text=True,
+        env=ENV,
+        timeout=30,
+    )
     assert re.search(r"RTT [\d.]+ ms peer=A", res.stdout), res.stdout + res.stderr
     rs.wait_for(r"SESSION B ")
     stop(srv)
 
     # an unpaired third process must be refused
-    res = subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(tmp_path / "c"), "--name", "C", "ping",
-                          "127.0.0.1", lport, ida], capture_output=True, text=True, env=ENV, timeout=30)
+    res = subprocess.run(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(tmp_path / "c"), "--name", "C", "ping", "127.0.0.1", lport, ida],
+        capture_output=True,
+        text=True,
+        env=ENV,
+        timeout=30,
+    )
     assert "UNKNOWN_DEVICE" in res.stdout
 
 
 def cli(d, name, *args):
-    return subprocess.run([PY, "-m", "netbridge.cli", "--data-dir", str(d), "--name", name, *args],
-                          capture_output=True, text=True, env=ENV, timeout=30)
+    return subprocess.run(
+        [PY, "-m", "netbridge.cli", "--data-dir", str(d), "--name", name, *args],
+        capture_output=True,
+        text=True,
+        env=ENV,
+        timeout=30,
+    )
 
 
 def test_device_management_commands_and_legacy_import(tmp_path):
     from netbridge.security import identity as idm
     from netbridge.security.trust import TrustStore
+
     d = tmp_path / "d"
     peer = idm.load_or_create(tmp_path / "peer", "p")
-    TrustStore(d / "trust.json").add({"name": "Old", "os": "linux"}, peer.cert_pem)   # Phase 4 format
+    TrustStore(d / "trust.json").add({"name": "Old", "os": "linux"}, peer.cert_pem)  # Phase 4 format
     r = cli(d, "A", "devices")
     assert "IMPORTED 1" in r.stdout and peer.device_id in r.stdout and "Old" in r.stdout
     pid = peer.device_id[:10]
@@ -116,7 +160,7 @@ def test_device_management_commands_and_legacy_import(tmp_path):
     assert "BLOCKED" in (cli(d, "A", "block", pid), cli(d, "A", "devices"))[1].stdout
     assert "ok" in (cli(d, "A", "unblock", pid), cli(d, "A", "devices"))[1].stdout
     assert "permission clipboard=on" in cli(d, "A", "history", pid).stdout
-    assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "abc").stdout            # too short a prefix
+    assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "abc").stdout  # too short a prefix
     assert "UNKNOWN_DEVICE" in cli(d, "A", "block", "f" * 10).stdout
     assert "OK" in cli(d, "A", "remove", pid).stdout
     assert peer.device_id not in cli(d, "A", "devices").stdout
@@ -132,21 +176,41 @@ def pair_via_cli(da, db):
     rp = Reader(pairer)
     assert rl.wait_for(r"SAS (\d{6})").group(1) == rp.wait_for(r"SAS (\d{6})").group(1)
     for p in (listener, pairer):
-        p.stdin.write("y\n"); p.stdin.flush()
-    rl.wait_for(r"PAIRED "); rp.wait_for(r"PAIRED ")
+        p.stdin.write("y\n")
+        p.stdin.flush()
+    rl.wait_for(r"PAIRED ")
+    rp.wait_for(r"PAIRED ")
     assert pairer.wait(10) == 0
-    stop(pairer); stop(listener)
+    stop(pairer)
+    stop(listener)
     return ida
 
 
 def test_send_file_via_cli_with_permission_enforcement(tmp_path):
     import hashlib
+
     da, db, dl = tmp_path / "a", tmp_path / "b", tmp_path / "downloads"
     ida = pair_via_cli(da, db)
     idb = cli(db, "B", "id").stdout.strip()
-    src = tmp_path / "photo.bin"; src.write_bytes(os.urandom(3 * 1024 * 1024 + 17))
-    srv = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0", "--udp-target", "127.0.0.1:9",
-                "--download-dir", str(dl), "--auto-accept", "--duration", "60")
+    src = tmp_path / "photo.bin"
+    src.write_bytes(os.urandom(3 * 1024 * 1024 + 17))
+    srv = spawn(
+        da,
+        "A",
+        "listen",
+        "--host",
+        "127.0.0.1",
+        "--no-mdns",
+        "--udp-port",
+        "0",
+        "--udp-target",
+        "127.0.0.1:9",
+        "--download-dir",
+        str(dl),
+        "--auto-accept",
+        "--duration",
+        "60",
+    )
     rs = Reader(srv)
     port = rs.wait_for(r"LISTENING (\d+)").group(1)
     res = cli(db, "B", "send", "127.0.0.1", port, ida, str(src))
@@ -160,8 +224,23 @@ def test_send_file_via_cli_with_permission_enforcement(tmp_path):
     assert sorted(p.name for p in dl.iterdir() if p.is_file()) == ["photo (1).bin", "photo.bin"]
     # A removes the files permission for B: the next offer is refused, nothing is written
     assert "OK" in cli(da, "A", "perm", idb[:10], "files", "off").stdout
-    srv2 = spawn(da, "A", "listen", "--host", "127.0.0.1", "--no-mdns", "--udp-port", "0", "--udp-target", "127.0.0.1:9",
-                 "--download-dir", str(dl), "--auto-accept", "--duration", "60")
+    srv2 = spawn(
+        da,
+        "A",
+        "listen",
+        "--host",
+        "127.0.0.1",
+        "--no-mdns",
+        "--udp-port",
+        "0",
+        "--udp-target",
+        "127.0.0.1:9",
+        "--download-dir",
+        str(dl),
+        "--auto-accept",
+        "--duration",
+        "60",
+    )
     stop(srv)
     rs2 = Reader(srv2)
     port2 = rs2.wait_for(r"LISTENING (\d+)").group(1)

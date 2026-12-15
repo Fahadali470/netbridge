@@ -1,9 +1,10 @@
 """Registry of discovered devices: dedupes by device_id, tracks address changes and liveness."""
+
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 from .announce import Announce
 
@@ -28,8 +29,9 @@ Event = tuple[str, Device]  # ("found" | "updated" | "back" | "lost", device)
 
 
 class DeviceRegistry:
-    def __init__(self, own_id: str, ttl: float = 15.0, clock: Callable[[], float] = time.monotonic,
-                 max_devices: int = 512):
+    def __init__(
+        self, own_id: str, ttl: float = 15.0, clock: Callable[[], float] = time.monotonic, max_devices: int = 512
+    ):
         self.own_id, self.ttl, self._clock = own_id, ttl, clock
         self.max_devices, self.rejected = max_devices, 0
         self._devices: dict[str, Device] = {}
@@ -50,12 +52,30 @@ class DeviceRegistry:
             if len(self._devices) >= self.max_devices:  # bound memory against spoofed floods
                 self.rejected += 1
                 return []
-            dev = Device(ann.device_id, ann.name, ann.os, ann.device_type, ann.app_version,
-                         ip, ann.port, ann.hostname, True, now, {source})
+            dev = Device(
+                ann.device_id,
+                ann.name,
+                ann.os,
+                ann.device_type,
+                ann.app_version,
+                ip,
+                ann.port,
+                ann.hostname,
+                True,
+                now,
+                {source},
+            )
             self._devices[ann.device_id] = dev
             return self._emit([("found", dev)])
         events: list[Event] = []
-        changed = (dev.ip, dev.port, dev.name, dev.os, dev.app_version, dev.hostname) != (ip, ann.port, ann.name, ann.os, ann.app_version, ann.hostname)
+        changed = (dev.ip, dev.port, dev.name, dev.os, dev.app_version, dev.hostname) != (
+            ip,
+            ann.port,
+            ann.name,
+            ann.os,
+            ann.app_version,
+            ann.hostname,
+        )
         was_offline = not dev.online
         dev.ip, dev.port, dev.name, dev.os = ip, ann.port, ann.name, ann.os
         dev.device_type, dev.app_version, dev.hostname = ann.device_type, ann.app_version, ann.hostname

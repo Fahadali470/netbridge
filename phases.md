@@ -7,10 +7,10 @@
 - Total phases: 30
 - Completed phases: 0
 - Total tasks: 187
-- Completed tasks: 42
-- Current active phase: Phase 11 — File Transfer Engine (next); Phase 1 complete; open items in Phases 3.1, 3.2, 5.3, 6.2
-- Current active subphase: 11.2 Features (resume, folders, queue, history table)
-- Blocked tasks: none yet (Android SDK/Gradle and Windows build must be verified on the developer's machines)
+- Completed tasks: 46
+- Current active phase: Phase 2 — items needing Windows, Android SDK or GitHub are open; then Phase 11.2 (resume, folders, queue)
+- Current active subphase: 2.2 / 2.3 (platform verification by the developer)
+- Blocked tasks: Windows setup, Android SDK/Gradle build, GitHub Actions run and cross-platform startup test need the developer's machines or accounts
 - Known issues: none yet
 - Partial: Phase 3.1 NETWORK_PROTOCOL.md covers framing/envelope only; Kotlin protocol + shared test vectors not started. Diagrams are text-based.
 - Environment note: the assistant sandbox has Python 3.12, Git, JDK 21, dpkg-deb. It has NO VS Code, Android SDK, Gradle, PySide6, PyInstaller, or Windows. Cross-platform tests cannot be claimed passed until run on real devices.
@@ -38,19 +38,19 @@
 ### 2.1 Repository and Structure
 - [x] Create directory structure (desktop/, android/, protocol/, docs/, scripts/, tests/).
 - [x] Initialize Git, .gitignore (exclude keys, keystores, build output).
-- [ ] Add LICENSE, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md skeletons.
+- [x] Add LICENSE, README.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md skeletons. (MIT chosen by the assistant as a default; the owner should confirm. Root SECURITY.md has no contact address yet, to be set in Phase 28.)
 
 ### 2.2 Environments
-- [ ] Configure Linux (Kali) env: venv, requirements.txt, VS Code settings.
-- [ ] Configure Windows dev env and verify Python/PySide6 runs.
-- [ ] Configure Android env: JDK, Android SDK, Gradle wrapper, emulator or device.
-- [ ] Configure pytest, linting (ruff), type checking (mypy), formatting.
-- [ ] Configure GitHub Actions: lint + tests on Linux and Windows.
+- [x] Configure Linux (Kali) env: venv, requirements.txt, VS Code settings. (scripts/setup_linux.sh verified in a fresh copy on Ubuntu 24.04: install, ruff, mypy, 167 tests passed. Not yet run on Kali itself; VS Code settings written, not opened in VS Code.)
+- [ ] Configure Windows dev env and verify Python/PySide6 runs. (Progress: scripts/setup_windows.ps1 written; never run on Windows. Python floor is 3.11.)
+- [ ] Configure Android env: JDK, Android SDK, Gradle wrapper, emulator or device. (Progress: setup steps documented in docs/DEVELOPER_GUIDE.md; nothing installed or built here; Gradle wrapper jar/scripts not generated.)
+- [x] Configure pytest, linting (ruff), type checking (mypy), formatting. (pyproject.toml; ruff, ruff format and mypy clean, 174 tests pass.)
+- [ ] Configure GitHub Actions: lint + tests on Linux and Windows. (Progress: .github/workflows/ci.yml passes YAML and actionlint; the same commands pass locally on Linux; not run on GitHub, Windows job unverified.)
 
 ### 2.3 Initial Application
-- [ ] Desktop entry point and minimal PySide6 window.
-- [ ] Android entry point and minimal Compose screen.
-- [ ] Test startup on all platforms.
+- [x] Desktop entry point and minimal PySide6 window. (python -m netbridge; tested headless with QT_QPA_PLATFORM=offscreen, including real paired-device count and identity reuse. Not yet looked at on a real display.)
+- [ ] Android entry point and minimal Compose screen. (Progress: Gradle project, manifest, MainActivity and theme written; 7 static checks pass; never compiled or run.)
+- [ ] Test startup on all platforms. (Progress: Linux headless only. Windows, a real Linux desktop and Android not tested.)
 
 ## Phase 3 — Shared Communication Protocol
 

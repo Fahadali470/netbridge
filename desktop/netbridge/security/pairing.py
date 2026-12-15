@@ -1,10 +1,12 @@
 """Pairing helpers: short authentication string (SAS) and expiring sessions."""
+
 from __future__ import annotations
 
 import hashlib
 import hmac
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 PAIRING_TTL_SECONDS = 120
@@ -33,7 +35,7 @@ class PairingSession:
     ttl: float = PAIRING_TTL_SECONDS
     local_confirmed: bool = False
     remote_confirmed: bool = False
-    _clock: callable = time.monotonic
+    _clock: Callable[[], float] = time.monotonic
 
     def expired(self) -> bool:
         return self._clock() - self.created > self.ttl

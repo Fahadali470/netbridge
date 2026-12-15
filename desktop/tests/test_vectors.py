@@ -1,15 +1,18 @@
 """Checks the shared vectors in protocol/vectors. The Kotlin implementation must pass the same file."""
+
 import json
 from pathlib import Path
 
 import pytest
 
 from netbridge.net.pairing_flow import _commit
-from netbridge.net.protocol import FrameReader, ProtocolError, decode_control, encode_message, Message
+from netbridge.net.protocol import FrameReader, Message, ProtocolError, decode_control, encode_message
 from netbridge.security.identity import fingerprint_pem
 from netbridge.security.pairing import compute_sas
 
-V = json.loads((Path(__file__).resolve().parents[2] / "protocol" / "vectors" / "protocol_v1.json").read_text(encoding="utf-8"))
+V = json.loads(
+    (Path(__file__).resolve().parents[2] / "protocol" / "vectors" / "protocol_v1.json").read_text(encoding="utf-8")
+)
 
 
 @pytest.mark.parametrize("v", V["valid"], ids=lambda v: v["name"])
@@ -31,7 +34,7 @@ def test_valid_frames_decode(v):
 @pytest.mark.parametrize("v", V["invalid"], ids=lambda v: v["name"])
 def test_invalid_frames_rejected(v):
     with pytest.raises(ProtocolError):
-        for kind, payload in FrameReader().feed(bytes.fromhex(v["frame_hex"])):
+        for _kind, payload in FrameReader().feed(bytes.fromhex(v["frame_hex"])):
             decode_control(payload)
 
 

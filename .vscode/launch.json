@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "NetBridge window",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "netbridge",
+      "cwd": "${workspaceFolder}/desktop",
+      "justMyCode": true
+    },
+    {
+      "name": "NetBridge CLI (devices)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "netbridge.cli",
+      "args": ["devices"],
+      "cwd": "${workspaceFolder}/desktop"
+    },
+    {
+      "name": "pytest (current file)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["${file}", "-q"],
+      "cwd": "${workspaceFolder}/desktop",
+      "env": { "QT_QPA_PLATFORM": "offscreen" }
+    }
+  ]
+}

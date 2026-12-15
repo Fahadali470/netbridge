@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Tests", "type": "shell", "command": "${workspaceFolder}/desktop/.venv/bin/python -m pytest -q",
+      "options": { "cwd": "${workspaceFolder}/desktop", "env": { "QT_QPA_PLATFORM": "offscreen" } }, "group": "test" },
+    { "label": "Lint (ruff)", "type": "shell", "command": "${workspaceFolder}/desktop/.venv/bin/ruff check . && ${workspaceFolder}/desktop/.venv/bin/ruff format --check .",
+      "options": { "cwd": "${workspaceFolder}/desktop" } },
+    { "label": "Types (mypy)", "type": "shell", "command": "${workspaceFolder}/desktop/.venv/bin/mypy",
+      "options": { "cwd": "${workspaceFolder}/desktop" } }
+  ]
+}

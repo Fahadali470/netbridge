@@ -1,3 +1,5 @@
-zeroconf>=0.130
+# Runtime dependencies (see pyproject.toml for ranges). Development: pip install -e ".[dev]"
+# requirements-lock.txt is the exact set verified on Ubuntu 24.04 / Python 3.12 (pip freeze of a fresh venv).
 cryptography>=42
-pytest>=8
+zeroconf>=0.130
+PySide6-Essentials>=6.6

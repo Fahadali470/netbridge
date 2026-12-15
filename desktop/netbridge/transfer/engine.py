@@ -10,11 +10,11 @@ Wire (see docs/NETWORK_PROTOCOL.md):
   either   file_cancel  {transfer_id, reason}
 Resume after an interrupted connection is not implemented yet: partial files are deleted.
 """
+
 from __future__ import annotations
 
 import asyncio
 import hashlib
-import inspect
 import logging
 import os
 import re
@@ -22,9 +22,10 @@ import shutil
 import struct
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Any
 
 from netbridge.net.protocol import Message
 from netbridge.net.session import Session, SessionClosed
@@ -34,7 +35,7 @@ from .names import finalize_unique, sanitize_filename
 log = logging.getLogger("netbridge.transfer")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 HDR = struct.Struct(">16sQ")
-MAX_FILE_SIZE = 2**53 - 1            # JSON-safe integer
+MAX_FILE_SIZE = 2**53 - 1  # JSON-safe integer
 PARTIAL_DIR = ".netbridge-partial"
 TRANSFER_TYPES = {"file_offer", "file_accept", "file_reject", "file_chunk_ack", "file_complete", "file_cancel"}
 
@@ -43,10 +44,10 @@ class TransferError(Exception):
     pass
 
 
-def _fail(fut: "asyncio.Future", exc: Exception) -> None:
+def _fail(fut: asyncio.Future, exc: Exception) -> None:
     if not fut.done():
         fut.set_exception(exc)
-        fut.exception()          # mark retrieved so an unawaited future does not log noise
+        fut.exception()  # mark retrieved so an unawaited future does not log noise
 
 
 class TransferRejected(TransferError):
@@ -62,12 +63,12 @@ class TransferState:
     transfer_id: str
     name: str
     size: int
-    direction: str                      # "send" | "receive"
+    direction: str  # "send" | "receive"
     peer_id: str = ""
-    state: str = "pending"              # pending, active, done, failed, cancelled, rejected
+    state: str = "pending"  # pending, active, done, failed, cancelled, rejected
     bytes_done: int = 0
     error: str = ""
-    path: str = ""                      # final path on the receiver
+    path: str = ""  # final path on the receiver
     started: float = field(default_factory=time.monotonic)
     _samples: list = field(default_factory=list)
 
@@ -78,7 +79,7 @@ class TransferState:
             self._samples.pop(0)
 
     @property
-    def speed(self) -> float:           # bytes per second over the last ~3 s
+    def speed(self) -> float:  # bytes per second over the last ~3 s
         if len(self._samples) < 2:
             return 0.0
         (t0, b0), (t1, b1) = self._samples[0], self._samples[-1]
@@ -94,8 +95,8 @@ class TransferState:
 class _In:
     st: TransferState
     tmp: Path
-    fh: object
-    hasher: object
+    fh: Any
+    hasher: Any
     expected: int = 0
 
 
@@ -116,11 +117,21 @@ Decide = Callable[[dict], Awaitable[bool]]
 class TransferManager:
     """One per Session. Wire it with session.run(mgr.on_message, mgr.on_data)."""
 
-    def __init__(self, session: Session, download_dir: Path, decide: Decide, *,
-                 allowed: Callable[[], bool] | None = None, chunk_size: int = 256 * 1024, window_chunks: int = 16,
-                 reserve_bytes: int = 0, max_incoming: int = 8, offer_timeout: float = 120.0,
-                 free_space: Callable[[Path], int] | None = None,
-                 on_update: Callable[[TransferState], None] | None = None):
+    def __init__(
+        self,
+        session: Session,
+        download_dir: Path,
+        decide: Decide,
+        *,
+        allowed: Callable[[], bool] | None = None,
+        chunk_size: int = 256 * 1024,
+        window_chunks: int = 16,
+        reserve_bytes: int = 0,
+        max_incoming: int = 8,
+        offer_timeout: float = 120.0,
+        free_space: Callable[[Path], int] | None = None,
+        on_update: Callable[[TransferState], None] | None = None,
+    ):
         if not 1024 <= chunk_size <= 4 * 1024 * 1024:
             raise ValueError("chunk_size must be between 1 KiB and 4 MiB")
         self.s, self.dir, self.decide = session, Path(download_dir), decide
@@ -164,18 +175,19 @@ class TransferManager:
     async def on_message(self, _session, msg: Message) -> None:
         t = msg.type
         if t == "file_offer":
-            task = asyncio.create_task(self._handle_offer(msg.body))   # must not block the read loop
-            self._tasks.add(task); task.add_done_callback(self._tasks.discard)
+            task = asyncio.create_task(self._handle_offer(msg.body))  # must not block the read loop
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
         elif t == "file_accept":
-            o = self._out.get(msg.body.get("transfer_id"))
+            o = self._out.get(str(msg.body.get("transfer_id")))
             if o and not o.accepted.done():
                 o.accepted.set_result(True)
         elif t == "file_reject":
-            o = self._out.get(msg.body.get("transfer_id"))
+            o = self._out.get(str(msg.body.get("transfer_id")))
             if o and not o.accepted.done():
                 _fail(o.accepted, TransferRejected(str(msg.body.get("reason", "rejected"))))
         elif t == "file_chunk_ack":
-            o = self._out.get(msg.body.get("transfer_id"))
+            o = self._out.get(str(msg.body.get("transfer_id")))
             off = msg.body.get("offset")
             if o and isinstance(off, int) and not isinstance(off, bool) and o.acked <= off <= o.st.size:
                 o.acked = off
@@ -192,8 +204,8 @@ class TransferManager:
         tid = str(uuid.UUID(bytes=tid_b))
         i = self._in.get(tid)
         if i is None:
-            return                                       # unknown or already finished: ignore
-        data = payload[HDR.size:]
+            return  # unknown or already finished: ignore
+        data = payload[HDR.size :]
         if offset != i.expected:
             await self._abort_in(tid, "protocol_violation", "unexpected offset", notify=True)
             return
@@ -218,15 +230,24 @@ class TransferManager:
     # ---- receiving ----------------------------------------------------------------
     async def _handle_offer(self, b: dict) -> None:
         tid, name, size = b.get("transfer_id"), b.get("name"), b.get("size")
-        if not (isinstance(tid, str) and _UUID.match(tid) and isinstance(name, str) and 0 < len(name) <= 1024
-                and isinstance(size, int) and not isinstance(size, bool) and 0 <= size <= MAX_FILE_SIZE):
+        if not (
+            isinstance(tid, str)
+            and _UUID.match(tid)
+            and isinstance(name, str)
+            and 0 < len(name) <= 1024
+            and isinstance(size, int)
+            and not isinstance(size, bool)
+            and 0 <= size <= MAX_FILE_SIZE
+        ):
             if isinstance(tid, str) and _UUID.match(tid):
                 await self._safe_send("file_reject", {"transfer_id": tid, "reason": "invalid_offer"})
             return
+
         async def reject(reason: str, state="rejected") -> None:
             st = TransferState(tid, sanitize_filename(name), size, "receive", self.s.peer_fp)
             self._finish(st, state, reason)
             await self._safe_send("file_reject", {"transfer_id": tid, "reason": reason})
+
         if tid in self._in or tid in self._pending_in:
             return
         if not self.allowed():
@@ -242,11 +263,16 @@ class TransferManager:
                 free = 0
             if size + self.reserve > free:
                 return await reject("insufficient_storage")
-            info = {"transfer_id": tid, "name": safe, "size": size, "peer_id": self.s.peer_fp,
-                    "peer": dict(self.s.peer_info)}
+            info = {
+                "transfer_id": tid,
+                "name": safe,
+                "size": size,
+                "peer_id": self.s.peer_fp,
+                "peer": dict(self.s.peer_info),
+            }
             try:
                 ok = await asyncio.wait_for(self.decide(info), self.offer_timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 return await reject("no_response")
             if not ok:
                 return await reject("declined")
@@ -255,8 +281,8 @@ class TransferManager:
                 tmp = part / f"{tid}.part"
                 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 fh = os.fdopen(fd, "wb")
-            except (OSError, TransferError) as e:
-                return await reject(f"storage_error")
+            except (OSError, TransferError):
+                return await reject("storage_error")
             st = TransferState(tid, safe, size, "receive", self.s.peer_fp, "active")
             self._in[tid] = _In(st, tmp, fh, hashlib.sha256())
             self._update(st)
@@ -286,9 +312,13 @@ class TransferManager:
         if not isinstance(digest, str) or digest.lower() != i.hasher.hexdigest():
             return await self._complete_fail(tid, "hash_mismatch")
         try:
+
             def fin():
-                i.fh.flush(); os.fsync(i.fh.fileno()); i.fh.close()
+                i.fh.flush()
+                os.fsync(i.fh.fileno())
+                i.fh.close()
                 return finalize_unique(i.tmp, self.dir, i.st.name)
+
             final = await asyncio.to_thread(fin)
         except OSError as e:
             return await self._complete_fail(tid, f"storage_error: {e.strerror or e}")
@@ -309,9 +339,9 @@ class TransferManager:
 
     async def _on_complete(self, b: dict) -> None:
         tid = b.get("transfer_id")
-        if tid in self._in:                                       # we are the receiver
+        if tid in self._in:  # we are the receiver
             await self._finish_in(tid, b)
-        elif tid in self._out:                                    # we are the sender: final verdict
+        elif tid in self._out:  # we are the sender: final verdict
             o = self._out[tid]
             if not o.done.done():
                 if b.get("ok") is True:
@@ -323,7 +353,7 @@ class TransferManager:
         tid, reason = b.get("transfer_id"), str(b.get("reason", "cancelled"))[:100]
         if tid in self._in:
             await self._abort_in(tid, "peer_cancelled", reason)
-        o = self._out.get(tid)
+        o = self._out.get(str(tid))
         if o:
             o.cancelled = reason
             o.ack_event.set()
@@ -335,7 +365,7 @@ class TransferManager:
         if tid in self._in:
             await self._abort_in(tid, "cancelled", reason, notify=True)
             return True
-        o = self._out.get(tid)
+        o = self._out.get(str(tid))
         if o and not o.done.done():
             o.cancelled = reason
             o.ack_event.set()
@@ -378,7 +408,7 @@ class TransferManager:
             await self.s.send("file_offer", {"transfer_id": tid, "name": st.name, "size": size})
             try:
                 await asyncio.wait_for(asyncio.shield(o.accepted), self.offer_timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 await self._safe_send("file_cancel", {"transfer_id": tid, "reason": "no_response"})
                 raise TransferError("no response to offer") from None
             st.state = "active"
@@ -389,10 +419,12 @@ class TransferManager:
             self._finish(st, "done")
             return st
         except TransferRejected as e:
-            self._finish(st, "rejected", str(e)); raise
+            self._finish(st, "rejected", str(e))
+            raise
         except TransferCancelled as e:
-            self._finish(st, "cancelled", str(e)); raise
-        except (TransferError, SessionClosed, ConnectionError, OSError, asyncio.TimeoutError) as e:
+            self._finish(st, "cancelled", str(e))
+            raise
+        except (TimeoutError, TransferError, SessionClosed, ConnectionError, OSError) as e:
             if st.state not in ("done", "cancelled", "rejected", "failed"):
                 self._finish(st, "failed", str(e) or type(e).__name__)
             if isinstance(e, TransferError):
@@ -412,7 +444,7 @@ class TransferManager:
                     raise TransferError(o.error)
                 if o.cancelled:
                     raise TransferCancelled(o.cancelled)
-                while offset - o.acked >= self.window * self.chunk_size:   # flow control
+                while offset - o.acked >= self.window * self.chunk_size:  # flow control
                     o.ack_event.clear()
                     if o.error:
                         raise TransferError(o.error)
@@ -420,7 +452,7 @@ class TransferManager:
                         raise TransferCancelled(o.cancelled)
                     try:
                         await asyncio.wait_for(o.ack_event.wait(), self.offer_timeout)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         raise TransferError("receiver stopped acknowledging data") from None
                 chunk = await asyncio.to_thread(fh.read, self.chunk_size)
                 if not chunk:
