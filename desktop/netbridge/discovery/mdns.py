@@ -74,6 +74,7 @@ class MdnsDiscovery:
         if self._browser:
             await self._browser.async_cancel()
         if self._azc and self._info:
-            await self._azc.async_unregister_service(self._info)
+            goodbyes = await self._azc.async_unregister_service(self._info)
+            await goodbyes
         if self._azc:
             await self._azc.async_close()

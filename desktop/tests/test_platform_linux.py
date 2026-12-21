@@ -89,18 +89,19 @@ def test_desktop_notifier_linux_and_fallbacks(monkeypatch):
         return None
 
     monkeypatch.setattr(shutil, "which", fake_which)
-    n = DesktopNotifier(enabled=True, runner=lambda cmd: (calls.append(cmd), 0)[1])
+    n = DesktopNotifier(platform_override="linux", enabled=True, runner=lambda cmd: (calls.append(cmd), 0)[1])
     assert n.notify("Hello", "World", urgency="normal")
     assert calls and calls[0][0] == "/usr/bin/notify-send"
 
     # Disabled notifier does nothing
-    n_off = DesktopNotifier(enabled=False, runner=lambda cmd: (calls.append(cmd), 0)[1])
+    n_off = DesktopNotifier(platform_override="linux", enabled=False, runner=lambda cmd: (calls.append(cmd), 0)[1])
     assert not n_off.notify("No", "Op")
     assert len(calls) == 1
 
     # Fallback to gdbus if notify-send fails, then tray fallback if both fail
     tray_msgs: list[tuple[str, str]] = []
     n_tray = DesktopNotifier(
+        platform_override="linux",
         enabled=True,
         tray_fallback=lambda t, b: tray_msgs.append((t, b)),
         runner=lambda cmd: (calls.append(cmd), 1)[1],

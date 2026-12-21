@@ -32,6 +32,15 @@ def _pump(ms: int = 50) -> None:
 
 
 def test_main_window_8_sections_and_device_actions(qapp, tmp_path, monkeypatch):
+    # Keep startup changes inside the test profile on every host.
+    from netbridge.platform import autostart
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setattr("netbridge.ui.pages.is_autostart_enabled", lambda: autostart.is_autostart_enabled(platform="linux"))
+    monkeypatch.setattr(
+        "netbridge.ui.pages.set_autostart_enabled",
+        lambda enabled: autostart.set_autostart_enabled(enabled, platform="linux"),
+    )
     peer_id = idm.load_or_create(tmp_path / "peer", "Phone")
     svc = DesktopService(tmp_path / "data", "Laptop", enable_network=False)
     fp = svc.devices.add(
@@ -129,7 +138,6 @@ def test_main_window_8_sections_and_device_actions(qapp, tmp_path, monkeypatch):
         sp.theme_combo.setCurrentIndex(sp.theme_combo.findData("system"))
         assert svc.settings.get("theme") == "system"
         assert "background: #" in QApplication.instance().styleSheet()
-        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         sp.autostart_cb.setChecked(True)
         assert (tmp_path / "xdg" / "autostart" / "netbridge.desktop").is_file()
         sp.autostart_cb.setChecked(False)

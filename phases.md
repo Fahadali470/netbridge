@@ -5,13 +5,13 @@
 ## Progress Summary
 
 - Total phases: 30
-- Completed phases: 12
-- Total tasks: 197
-- Completed tasks: 133
+- Completed phases: 14
+- Total tasks: 196
+- Completed tasks: 135
 - Current active phase: Phase 9 — Core Android Application
 - Current active subphase: Build the latest Android changes and validate paired-device persistence, listener startup, and bidirectional transfer on the emulator; physical-phone validation remains
-- Blocked tasks: Android transfer and listener are implemented but emulator-to-desktop transfer still needs end-to-end verification; pairing confirmation was reached on both sides, while Android local paired-device persistence was not confirmed. The latest build is unverified because this execution sandbox cannot open the local sockets Gradle needs and ADB cannot start its daemon here. Physical-phone verification requires a device. Interactive Windows 10/11 and Phase 5 real-LAN checks also remain pending.
-- Known issues: Incoming per-IP rate limiting applies after TLS accepts a connection; TLS handshakes have a 10-second timeout, but concurrent handshake resource caps remain future hardening. Desktop falls back to a protected key file when an OS credential vault is unavailable. Windows firewall behavior and native toast/tray interaction have not been verified interactively on Windows.
+- Blocked tasks: Android transfer and listener are implemented but emulator-to-desktop transfer still needs end-to-end verification; pairing confirmation was reached on both sides, while Android local paired-device persistence was not confirmed. The latest build is unverified because this execution sandbox cannot open the local sockets Gradle needs and ADB cannot start its daemon here. Physical-phone verification requires a device. Phase 5 real-LAN checks remain pending.
+- Known issues: Incoming per-IP rate limiting applies after TLS accepts a connection; TLS handshakes have a 10-second timeout, but concurrent handshake resource caps remain future hardening. Desktop falls back to a protected key file when an OS credential vault is unavailable. Windows firewall guidance was tested. Real-LAN firewall behavior remains unverified.
 - Partial: Phase 4 mutual TLS, certificate pinning, replay controls, pairing, timeouts, rate limiting, secure desktop keyring persistence/migration, and Android Keystore startup are implemented. The user verified Kali SecretService backend priority 5, key entry present, stable identity, and no private key file; Android Keystore startup was verified on the API 36 emulator. Single Kali workflow, Android Compose screen verification, Windows/Ubuntu CI, and shared Python/Kotlin framing tests are complete. Final APK/EXE packaging remains in Phases 24 and 26.
 - Environment note: Current execution environment reports Kali GNU/Linux Rolling 2026.2 with Python 3.14.6, Git 2.53.0, VS Code 1.136.1, PowerShell 7, system JDK 25 plus local JDK 17, and pytest/PySide6/cryptography/zeroconf in `.venv`; ruff and mypy are not installed in `.venv`. Android tooling is installed under ignored `.toolchain/`; this execution runtime does not expose `/dev/kvm`. The configured Ubuntu and Windows GitHub Actions jobs passed. Full desktop tests (234), Android Gradle unit tests/build, and desktop GUI smoke test pass. See `docs/SINGLE_WORKSTATION_WORKFLOW.md` and `scripts/android_env.sh`.
 
@@ -125,12 +125,12 @@
 
 ## Phase 7 — Core Windows Application
 - [x] Main window shell and navigation (8 sections). (Shared PySide6 shell/navigation is implemented and exercised by desktop UI tests; Windows CI previously passed the headless smoke test.)
-- [x] Tray icon and background service. (Shared `QSystemTrayIcon` and asyncio service are platform-neutral; Windows CI smoke test passed. Interactive tray behavior still belongs to native Windows runtime verification below.)
-- [x] Windows native notifications. (PowerShell Toast adapter is implemented and command/XML behavior is covered by unit tests; native toast display still needs interactive Windows verification.)
+- [x] Tray icon and background service. (Shared `QSystemTrayIcon` and asyncio service are platform-neutral; Windows CI smoke test passed. Close to tray, reopen and quit passed on Windows 11.)
+- [x] Windows native notifications. (PowerShell Toast adapter is implemented and command/XML behavior is covered by unit tests; the user confirmed visible toast delivery on Windows 11.)
 - [x] Firewall rule guidance and handling. (Windows Settings page gives Private-network-only guidance, UDP discovery port 47831, and TCP listener-port information; it does not silently add administrator firewall rules.)
 - [x] Settings persistence in %APPDATA%. (`default_data_dir`/`default_config_dir` resolve to `%APPDATA%\\NetBridge`; Windows path behavior is covered by unit tests.)
 - [x] Startup-with-Windows option. (Settings toggle writes/removes the current-user `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run` value; registry behavior is unit-tested with a mocked `winreg` API.)
-- [ ] Run and verify on real Windows 10/11.
+- [x] Run and verify on real Windows 10/11. (2026-12-22, Windows 11 build 26300, native Qt Windows backend. All eight pages, TCP and UDP listeners, background operation, tray reopen and clean quit passed. User confirmed the window and toast. Windows 10 was not tested separately.)
 
 ## Phase 8 — Core Linux Application
 - [x] Main window shell and navigation (8 sections).
