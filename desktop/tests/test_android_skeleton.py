@@ -26,7 +26,11 @@ def test_min_sdk_matches_adr_0007():
 def test_manifest_requests_only_expected_permissions_and_blocks_backup():
     root = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml").getroot()
     perms = {p.get(f"{NS}name") for p in root.findall("uses-permission")}
-    assert perms == {"android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"}
+    assert perms == {
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.POST_NOTIFICATIONS",
+    }
     app = root.find("application")
     assert app.get(f"{NS}allowBackup") == "false" and app.get(f"{NS}usesCleartextTraffic") == "false"
     assert app.find("activity").get(f"{NS}exported") == "true"  # the launcher activity must be exported

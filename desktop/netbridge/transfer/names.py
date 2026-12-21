@@ -55,6 +55,40 @@ def candidates(name: str):
         n += 1
 
 
+def validate_rel_path(rel_path: str) -> tuple[str, ...]:
+    """Validate and sanitize a relative path into safe per-segment names.
+
+    Raises ValueError for absolute paths, drive prefixes, NUL bytes, empty segments, or '.' / '..'.
+    """
+    if not isinstance(rel_path, str) or not rel_path or "\x00" in rel_path:
+        raise ValueError("empty or NUL relative path")
+    if rel_path.startswith(("/", "\\")):
+        raise ValueError("absolute path not allowed")
+    if len(rel_path) >= 2 and rel_path[1] == ":" and rel_path[0].isalpha():
+        raise ValueError("drive prefix not allowed")
+    raw_parts = re.split(r"[\\/]", rel_path)
+    if any(p in ("", ".", "..") for p in raw_parts):
+        raise ValueError("invalid path segment")
+    safe = tuple(sanitize_filename(p) for p in raw_parts)
+    if len(safe) > 32:
+        raise ValueError("directory nesting too deep")
+    return safe
+
+
+def finalize_unique_rel(tmp: Path, base_dir: Path, segments: tuple[str, ...], max_tries: int = 10_000) -> Path:
+    """Create safe subdirectories under base_dir (refusing symlinks) and finalize tmp uniquely."""
+    if not segments:
+        raise ValueError("segments must not be empty")
+    cur = Path(base_dir)
+    cur.mkdir(parents=True, exist_ok=True)
+    for seg in segments[:-1]:
+        cur = cur / seg
+        if cur.is_symlink() or (cur.exists() and not cur.is_dir()):
+            raise OSError(f"unsafe destination path component: {seg}")
+        cur.mkdir(mode=0o755, exist_ok=True)
+    return finalize_unique(tmp, cur, segments[-1], max_tries=max_tries)
+
+
 def finalize_unique(tmp: Path, directory: Path, name: str, max_tries: int = 10_000) -> Path:
     """Move tmp into directory under a name that does not exist yet (case-insensitive), never overwriting.
     Uses a hard link (atomic, fails if the target exists) and falls back to exclusive-create + rename

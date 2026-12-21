@@ -34,6 +34,7 @@ class Session:
         self.peer_info: dict = {}
         self.version = 0
         self.rtt_ms: float | None = None
+        self.on_rtt: Callable[[Session, float], None] | None = None
         self.last_rx = time.monotonic()
         self._frames = FrameReader()
         self._pending: list[tuple[int, bytes]] = []
@@ -97,6 +98,8 @@ class Session:
                     t = item.body.get("t")
                     if isinstance(t, int):
                         self.rtt_ms = (time.monotonic_ns() - t) / 1e6
+                        if self.on_rtt is not None:
+                            self.on_rtt(self, self.rtt_ms)
                 else:
                     await on_message(self, item)
         except SessionClosed as e:
@@ -107,6 +110,9 @@ class Session:
             if hb:
                 hb.cancel()
             await self.close()
+
+    async def send_ping(self) -> None:
+        await self.send("ping", {"t": time.monotonic_ns()})
 
     async def _heartbeat(self, interval: float) -> None:
         try:

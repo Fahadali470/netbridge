@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Offline-first device ecosystem: discovery, file sharing, clipboard sync and monitoring over the local network"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-dependencies = ["cryptography>=42", "zeroconf>=0.130"]
+dependencies = ["cryptography>=42", "zeroconf>=0.130", "keyring>=25"]
 
 [project.optional-dependencies]
 gui = ["PySide6-Essentials>=6.6"]

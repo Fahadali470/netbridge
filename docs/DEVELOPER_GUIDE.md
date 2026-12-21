@@ -5,12 +5,16 @@
 Requirements: Python 3.11 or newer (3.12 is what has been tested), git. The package is `desktop/` (`pyproject.toml`).
 
 Linux (Debian, Ubuntu, Kali): `./scripts/setup_linux.sh`. It creates `desktop/.venv`, installs the package with dev tools,
-then runs ruff, mypy and pytest. It was verified end to end on Ubuntu 24.04 in a fresh copy of the repository (167 tests);
-it has not been run on Kali yet. If the window does not start with a Qt "xcb" error, install the libraries the script prints
-(`libxcb-cursor0` and friends).
+then runs ruff, mypy and pytest. It was verified end to end on Ubuntu 24.04 in a fresh copy of the repository (167 tests).
+The current Kali workspace passes the full desktop test suite and the headless GUI smoke test. If the window does not start
+with a Qt "xcb" error, install the libraries the script prints (`libxcb-cursor0` and friends).
 
-Windows 10/11: install Python 3.11+ from python.org, then in PowerShell `scripts\setup_windows.ps1` (written, not run yet).
-On first listening, Windows Defender Firewall will ask for permission; allow **private** networks only.
+Windows 10/11 is a target, not a required development workstation. Use the Windows CI runner for routine Windows testing
+and builds, or run a Windows VM hosted on Kali for interactive debugging. `scripts/setup_windows.ps1` bootstraps Python 3.11+
+and the desktop dependencies inside that Windows environment. On first listening, allow **private** networks only.
+
+The single-workstation approach, emulator/VM strategy, and validation limits are described in
+[SINGLE_WORKSTATION_WORKFLOW.md](SINGLE_WORKSTATION_WORKFLOW.md).
 
 Manual setup: `cd desktop && python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"`.
 `desktop/requirements-lock.txt` lists the exact package versions of the verified environment.
@@ -35,28 +39,32 @@ launch configurations (window, CLI, current test file), tasks (Tests, Lint, Type
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs lint, mypy, tests and the window smoke test on Ubuntu and Windows (Python 3.12) for pushes
-to `main` and pull requests. The file passed YAML and actionlint checks locally but **has not run on GitHub yet**, so the
-Windows job in particular is unverified. An Android job is added in roadmap Phase 26.
+to `main` and pull requests. The matrix is configured but cannot run until a GitHub remote is connected and code is pushed.
+Android builds/tests are performed on Kali after installing the SDK, then added to CI/release automation.
 
 ## Android environment
 
-Status: the project in `android/` is a skeleton that has **never been built**. To set up (Kali or Windows):
+The Android source has been compiled and unit-tested from Kali using JDK 17 and API 36. The local SDK/JDK are kept under ignored `.toolchain/` and are not committed. Load the environment with `source scripts/android_env.sh`; then run `cd android && ./gradlew testDebugUnitTest assembleDebug`.
 
-1. JDK 17 or newer (AGP 8.13 needs 17). Kali: `sudo apt install openjdk-17-jdk` (or the newest `openjdk-*-jdk` your release offers);
-   check with `java -version`.
+The local Android Emulator AVD has not completed boot in this execution runtime because `/dev/kvm` is unavailable. The x86_64 TCG fallback starts QEMU but does not bring up Android's package/activity services. Check KVM on the underlying Kali host with `emulator -accel-check`; if available, launch the AVD and install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+For a fresh Kali setup, install the Android toolchain as follows:
+
+1. JDK 17 (AGP 8.13 requires at least 17). Kali: `sudo apt install openjdk-17-jdk`; check with `java -version` and select JDK 17 if several JDKs are installed.
 2. Install Android Studio from developer.android.com/studio. In SDK Manager install the Android SDK Platform for API 36,
    Platform-Tools, Build-Tools, and (optional) the emulator and a system image. Accept licences.
-3. Open the `android/` folder in Android Studio and let it sync (it offers to create the Gradle wrapper for Gradle 8.13).
-   Command line alternative with Gradle installed: `cd android && gradle wrapper --gradle-version 8.13`, then
-   `./gradlew assembleDebug` and `./gradlew test`.
-4. Real phone: enable Developer options and USB debugging, check `adb devices`, then `./gradlew installDebug`.
-5. `local.properties` (SDK path) is created by Android Studio and is git-ignored.
+3. Open the `android/` folder in Android Studio and let it sync, or use command-line Gradle to generate the Gradle 8.13
+   wrapper. Commit the wrapper scripts/JAR (not generated build output), then use `./gradlew assembleDebug` and `./gradlew test`.
+4. Create an Android Virtual Device and run it on Kali. Check `emulator -accel-check`; Linux acceleration uses KVM.
+   If `/dev/kvm` is unavailable, use static/build tests and defer emulator launch until hardware virtualization is exposed.
+5. A physical phone is optional for daily development and can be used for final hardware-specific checks.
+6. `local.properties` (SDK path) is created by Android Studio and is git-ignored.
 
 Expect to adjust versions in `android/gradle/libs.versions.toml` on the first build (see the comment at its top).
-Use a real phone for network tests: the emulator normally sits behind a virtual NAT, so LAN discovery between it and
-your computer usually does not work.
+Use emulator/VM networking deliberately for local interoperability tests; record virtual-network constraints and do not
+claim they are equivalent to physical-device discovery on Wi-Fi.
 
-## Try it on two real machines (same Wi-Fi, no internet needed)
+## Optional physical-device integration check (same Wi-Fi, no internet needed)
 
 Replace names and addresses. Machine A:
 

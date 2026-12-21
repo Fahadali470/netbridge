@@ -2,7 +2,13 @@ import os
 
 import pytest
 
-from netbridge.transfer.names import candidates, finalize_unique, sanitize_filename
+from netbridge.transfer.names import (
+    candidates,
+    finalize_unique,
+    finalize_unique_rel,
+    sanitize_filename,
+    validate_rel_path,
+)
 
 
 @pytest.mark.parametrize(
@@ -88,3 +94,51 @@ def test_finalize_unique_never_overwrites_and_is_case_insensitive(tmp_path):
     tmp3.write_text("x")
     assert finalize_unique(tmp3, d, "fresh.bin").name == "fresh.bin"
     assert sorted(os.listdir(d)) == ["A (2).txt", "A.TXT", "a (1).txt", "fresh.bin"]
+
+
+def test_validate_rel_path_accepts_and_sanitizes():
+    assert validate_rel_path("Docs/2026/report.pdf") == ("Docs", "2026", "report.pdf")
+    assert validate_rel_path("Folder\\CON\\file.txt") == ("Folder", "_CON", "file.txt")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "/abs/file.txt",
+        "\\abs\\file.txt",
+        "C:\\Windows\\system32\\cmd.exe",
+        "../secret.txt",
+        "a/../../secret.txt",
+        "a/./b.txt",
+        "a//b.txt",
+        "a/b\x00c.txt",
+        "a/" * 33 + "f.txt",
+    ],
+)
+def test_validate_rel_path_rejects_traversal_and_unsafe(bad):
+    with pytest.raises(ValueError):
+        validate_rel_path(bad)
+
+
+def test_finalize_unique_rel_creates_nested_dirs_and_refuses_symlinks(tmp_path):
+    dl = tmp_path / "dl"
+    t1 = tmp_path / "t1"
+    t1.write_text("one")
+    out1 = finalize_unique_rel(t1, dl, ("Folder", "Sub", "note.txt"))
+    assert out1 == dl / "Folder" / "Sub" / "note.txt" and out1.read_text() == "one"
+
+    t2 = tmp_path / "t2"
+    t2.write_text("two")
+    out2 = finalize_unique_rel(t2, dl, ("Folder", "Sub", "note.txt"))
+    assert out2 == dl / "Folder" / "Sub" / "note (1).txt" and out2.read_text() == "two"
+
+    # symlink in intermediate directory must be refused
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(outside, dl / "Folder" / "sym")
+    t3 = tmp_path / "t3"
+    t3.write_text("evil")
+    with pytest.raises(OSError):
+        finalize_unique_rel(t3, dl, ("Folder", "sym", "evil.txt"))
+    assert not list(outside.iterdir())

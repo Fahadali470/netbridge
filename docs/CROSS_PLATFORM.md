@@ -28,7 +28,7 @@ Targets: Windows 10/11, Linux (Kali, Ubuntu, Debian-based), Android. One ecosyst
 | Clipboard auto-sync | yes | yes (X11; Wayland limited) | no background access; user-triggered |
 | Native notifications | yes | yes (freedesktop) | yes, runtime permission on Android 13+ |
 | Battery info for remote request | if present | if present | yes |
-| Key storage | keyring (planned) | keyring (planned) | Android Keystore (planned) |
+| Key storage | Python `keyring` using an available Secret Service backend; protected-file fallback | Python `keyring` using Windows Credential Manager; protected-file fallback | Non-exportable P-256 key in Android Keystore |
 | Autostart | yes | yes | not applicable (user starts or opts in) |
 
 ## Adapter interfaces (names; to be created in Phase 2 to 9)

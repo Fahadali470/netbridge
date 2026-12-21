@@ -1,6 +1,6 @@
 # Android Restrictions and Design Consequences
 
-Status: research notes for the Android app (not started). Items marked [verified] were checked against developer.android.com
+Status: research notes and implementation constraints for Android. Items marked [verified] were checked against developer.android.com
 on 2026-12-13; items marked [unchecked] come from general platform knowledge and must be confirmed before implementation.
 Behaviour also varies by manufacturer.
 
@@ -23,16 +23,17 @@ Behaviour also varies by manufacturer.
 ## Background execution and battery
 
 - [verified] Android 14 (API 34): every foreground service must declare a type in the manifest and hold the matching
-  permission (for example `FOREGROUND_SERVICE_DATA_SYNC`); missing permission throws `SecurityException`.
+  permission. NetBridge declares `connectedDevice` with `FOREGROUND_SERVICE_CONNECTED_DEVICE` and
+  `CHANGE_NETWORK_STATE`, then starts it after the user completes pairing.
 - [verified] Android 15 (API 35): for apps targeting 35+, `dataSync` foreground services may run 6 hours in 24, then
   `onTimeout()` is called and a new one cannot start until the app is brought to the foreground. `dataSync` services cannot be
   started from a `BOOT_COMPLETED` receiver.
 - [unchecked] Doze and App Standby delay network and timers when the screen is off; a foreground service with a visible
   notification is the supported way to keep a listener alive. Asking the user to exempt the app from battery optimization
   is possible, but Google Play restricts that request; prefer guidance text and a settings link.
-- Consequences: the Android device is a best-effort peer. The listener runs while the user has enabled it (notification
-  shown) or while the app is open; during Doze it may be unreachable. Large transfers use a foreground service and
-  must handle timeout by pausing and resuming. The desktop must treat "phone unreachable" as normal, not an error.
+- Consequences: the Android device is a best-effort peer. The implemented listener runs after pairing while its
+  foreground notification is present; during Doze or after Android stops the process, it may be unreachable. Android
+  transfer resume is not implemented yet. The desktop must treat "phone unreachable" as normal, not an error.
 
 ## Local network access
 
@@ -66,9 +67,9 @@ Behaviour also varies by manufacturer.
 
 ## Keys and TLS
 
-- [unchecked] Keys in Android Keystore (EC P-256 supported); a custom `X509TrustManager` pinned to paired certificates and a
-  `KeyManager` presenting the device certificate. Confirm TLS 1.3 on the minimum supported API level on a device.
-- The certificate itself must be created on Android in the same format as desktop (ADR 0002).
+- [implemented; emulator TLS test passed] Android Keystore EC P-256 key, Keystore-generated certificate, Android
+  `KeyManager`, and custom `X509TrustManager` pinned to paired certificate DER fingerprints; TLS 1.3 was confirmed on
+  the API 36 emulator. Minimum API 29 physical-device TLS remains to be tested.
 
 ## Distribution
 

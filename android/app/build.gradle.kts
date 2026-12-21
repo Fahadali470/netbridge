@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    id("org.jetbrains.kotlin.kapt")
 }
 
 android {
@@ -18,6 +19,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0" // keep equal to desktop/netbridge/__init__.py (checked by a desktop test)
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -37,6 +39,8 @@ android {
         compose = true
         buildConfig = true
     }
+
+    sourceSets["test"].resources.srcDir("../../protocol/vectors")
 }
 
 kotlin {
@@ -51,6 +55,14 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.documentfile)
+    kapt(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    implementation(libs.gson)
 }

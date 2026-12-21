@@ -1,12 +1,17 @@
-# Versions looked up on developer.android.com on 2026-12-13 (AGP 8.13.2 needs Gradle 8.13 and JDK 17; Kotlin 2.3 is
-# supported by it; Compose BOM 2026.08.00 appears in the current docs). activity-compose is not covered by the BOM
-# and was chosen from memory. NOTHING HERE HAS BEEN BUILT YET: expect to adjust versions on the first build.
+# AGP 8.13.2 is paired with Gradle 8.13/JDK 17 and API 36. Compose BOM 2025.12.00 is pinned
+# because the 2026.08 BOM resolves Compose 1.12, which requires AGP 9.1/API 37.
 [versions]
 agp = "8.13.2"
 kotlin = "2.3.10"
-composeBom = "2026.08.00"
+composeBom = "2025.12.00"
 activityCompose = "1.10.1"
 junit = "4.13.2"
+gson = "2.13.1"
+navigationCompose = "2.9.6"
+room = "2.8.4"
+androidxTestRunner = "1.6.2"
+androidxTestJunit = "1.2.1"
+documentfile = "1.0.1"
 
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -15,6 +20,14 @@ androidx-compose-foundation = { group = "androidx.compose.foundation", name = "f
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
+androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

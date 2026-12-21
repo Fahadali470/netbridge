@@ -5,12 +5,18 @@ $ErrorActionPreference = "Stop"
 
 Set-Location (Join-Path $PSScriptRoot "..\desktop")
 
-$py = "py"
-try { & $py -3 --version | Out-Null } catch { $py = "python" }
-& $py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)" 2>$null
+$py = "python"
+$pyArgs = @()
+if (Get-Command "py" -ErrorAction SilentlyContinue) {
+    $py = "py"
+    $pyArgs = @("-3")
+}
+& $py @pyArgs --version
+if ($LASTEXITCODE -ne 0) { Write-Error "Python 3.11 or newer is required."; exit 1 }
+& $py @pyArgs -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)"
 if ($LASTEXITCODE -ne 0) { Write-Error "Python 3.11 or newer is required."; exit 1 }
 
-if (-not (Test-Path ".venv")) { & $py -3 -m venv .venv; if ($LASTEXITCODE -ne 0) { exit 1 } }
+if (-not (Test-Path ".venv")) { & $py @pyArgs -m venv .venv; if ($LASTEXITCODE -ne 0) { exit 1 } }
 $venvPy = Join-Path (Get-Location) ".venv\Scripts\python.exe"
 & $venvPy -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { exit 1 }

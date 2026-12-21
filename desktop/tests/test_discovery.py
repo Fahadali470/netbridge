@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 import pytest
 
@@ -147,6 +148,33 @@ def test_udp_discovery_between_two_instances_and_query_refresh():
         await dc.stop()
 
     asyncio.run(asyncio.wait_for(go(), 15))
+
+
+def test_udp_loopback_discovery_latency_is_measured():
+    async def go():
+        receiver = DeviceRegistry(A)
+        sender = UdpDiscovery(
+            receiver, ann(B), listen_port=0, targets=[], interval=0.1, listen_host="127.0.0.1"
+        )
+        listen_port = await sender.start()
+        announcer = UdpDiscovery(
+            DeviceRegistry(B), ann(B), listen_port=0, targets=[("127.0.0.1", listen_port)], interval=0.1,
+            listen_host="127.0.0.1",
+        )
+        started = time.monotonic()
+        await announcer.start()
+        try:
+            deadline = started + 3.0
+            while receiver.get(B) is None and time.monotonic() < deadline:
+                await asyncio.sleep(0.005)
+            assert receiver.get(B) is not None
+            elapsed_ms = (time.monotonic() - started) * 1000
+            assert elapsed_ms < 1000, f"loopback discovery took {elapsed_ms:.1f} ms"
+        finally:
+            await sender.stop()
+            await announcer.stop()
+
+    asyncio.run(asyncio.wait_for(go(), 5))
 
 
 def test_udp_flood_rate_limited_and_garbage_ignored():

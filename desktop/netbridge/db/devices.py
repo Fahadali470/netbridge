@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 from pathlib import Path
 
@@ -78,6 +79,53 @@ class DeviceStore:
         self._require(fp)
         self.db.execute("UPDATE devices SET favorite=? WHERE device_id=?", (int(favorite), fp))
 
+    def set_tags(self, fp: str, tags: list[str] | tuple[str, ...]) -> list[str]:
+        self._require(fp)
+        clean: dict[str, str] = {}
+        for value in tags:
+            tag = value.strip()
+            if not tag or len(tag) > 32 or _CTRL.search(tag):
+                if tag:
+                    raise DeviceError("tags must be 1–32 characters and contain no control characters")
+                continue
+            clean.setdefault(tag.casefold(), tag)
+        if len(clean) > 20:
+            raise DeviceError("a device can have at most 20 tags")
+        with self.db.transaction() as c:
+            c.execute("DELETE FROM device_tags WHERE device_id=?", (fp,))
+            c.executemany("INSERT INTO device_tags (device_id, tag) VALUES (?,?)", [(fp, t) for t in clean.values()])
+        return sorted(clean.values(), key=str.casefold)
+
+    def tags(self, fp: str) -> list[str]:
+        return [r["tag"] for r in self.db.query("SELECT tag FROM device_tags WHERE device_id=? ORDER BY tag COLLATE NOCASE", (fp,))]
+
+    def create_group(self, name: str) -> int:
+        name = name.strip()
+        if not name or len(name) > 64 or _CTRL.search(name):
+            raise DeviceError("group name must be 1–64 characters and contain no control characters")
+        try:
+            cur = self.db.execute("INSERT INTO device_groups (name, created_at) VALUES (?,?)", (name, int(time.time())))
+        except sqlite3.IntegrityError as e:
+            raise DeviceError("a group with that name already exists") from e
+        return int(cur.lastrowid or 0)
+
+    def delete_group(self, group_id: int) -> bool:
+        return self.db.execute("DELETE FROM device_groups WHERE group_id=?", (int(group_id),)).rowcount > 0
+
+    def add_to_group(self, group_id: int, fp: str) -> None:
+        self._require(fp)
+        self.db.execute("INSERT OR IGNORE INTO device_group_members (group_id, device_id) VALUES (?,?)", (int(group_id), fp))
+
+    def remove_from_group(self, group_id: int, fp: str) -> bool:
+        return self.db.execute("DELETE FROM device_group_members WHERE group_id=? AND device_id=?", (int(group_id), fp)).rowcount > 0
+
+    def groups(self, fp: str | None = None) -> list[dict]:
+        if fp is None:
+            rows = self.db.query("SELECT g.group_id, g.name, COUNT(m.device_id) AS device_count FROM device_groups g LEFT JOIN device_group_members m USING(group_id) GROUP BY g.group_id ORDER BY g.name COLLATE NOCASE")
+        else:
+            rows = self.db.query("SELECT g.group_id, g.name, COUNT(m.device_id) AS device_count FROM device_groups g JOIN device_group_members mine USING(group_id) LEFT JOIN device_group_members m USING(group_id) WHERE mine.device_id=? GROUP BY g.group_id ORDER BY g.name COLLATE NOCASE", (fp,))
+        return [dict(r) for r in rows]
+
     def touch(self, fp: str, ip: str | None = None, port: int | None = None) -> None:
         self.db.execute(
             "UPDATE devices SET last_seen=?, last_ip=COALESCE(?, last_ip), last_port=COALESCE(?, last_port)"
@@ -91,9 +139,11 @@ class DeviceStore:
         return self._row(rows[0]) if rows else None
 
     def list(self) -> dict[str, dict]:
-        return {
-            r["device_id"]: self._row(r) for r in self.db.query("SELECT * FROM devices ORDER BY paired_at, device_id")
-        }
+        result = {r["device_id"]: self._row(r) for r in self.db.query("SELECT * FROM devices ORDER BY paired_at, device_id")}
+        for fp, device in result.items():
+            device["tags"] = self.tags(fp)
+            device["groups"] = self.groups(fp)
+        return result
 
     @staticmethod
     def _row(r) -> dict:

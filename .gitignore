@@ -13,4 +13,5 @@ local.properties
 .idea/
 .mypy_cache/
 .ruff_cache/
+.toolchain/
 *.egg-info/

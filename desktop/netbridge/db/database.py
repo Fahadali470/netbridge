@@ -42,6 +42,88 @@ MIGRATIONS: list[Sequence[str]] = [
         )""",
         "CREATE INDEX idx_history_device_ts ON connection_history(device_id, ts)",
     ],
+    [  # 2: persistent transfer history and application settings
+        """CREATE TABLE transfers (
+            transfer_id TEXT PRIMARY KEY,
+            peer_id     TEXT NOT NULL DEFAULT '',
+            direction   TEXT NOT NULL CHECK (direction IN ('send', 'receive')),
+            name        TEXT NOT NULL,
+            rel_path    TEXT NOT NULL DEFAULT '',
+            file_type   TEXT NOT NULL DEFAULT '',
+            mime_type   TEXT NOT NULL DEFAULT '',
+            size        INTEGER NOT NULL,
+            bytes_done  INTEGER NOT NULL DEFAULT 0,
+            state       TEXT NOT NULL,
+            error       TEXT NOT NULL DEFAULT '',
+            local_path  TEXT NOT NULL DEFAULT '',
+            resumable   INTEGER NOT NULL DEFAULT 0 CHECK (resumable IN (0, 1)),
+            created_at  INTEGER NOT NULL,
+            updated_at  INTEGER NOT NULL,
+            finished_at INTEGER
+        )""",
+        "CREATE INDEX idx_transfers_created ON transfers(created_at DESC)",
+        "CREATE INDEX idx_transfers_peer ON transfers(peer_id, created_at DESC)",
+        """CREATE TABLE settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )""",
+    ],
+    [  # 3: transfer integrity hash and performance statistics columns
+        "ALTER TABLE transfers ADD COLUMN sha256 TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE transfers ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE transfers ADD COLUMN avg_speed_bps REAL NOT NULL DEFAULT 0.0",
+        "ALTER TABLE transfers ADD COLUMN peak_speed_bps REAL NOT NULL DEFAULT 0.0",
+        "CREATE INDEX idx_transfers_sha ON transfers(sha256)",
+    ],
+    [  # 4: clipboard synchronization history
+        """CREATE TABLE clipboard_history (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            content_id TEXT NOT NULL DEFAULT '',
+            peer_id    TEXT NOT NULL DEFAULT '',
+            origin_id  TEXT NOT NULL DEFAULT '',
+            direction  TEXT NOT NULL CHECK (direction IN ('send', 'receive', 'local')),
+            text       TEXT NOT NULL,
+            sha256     TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            sensitive  INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)),
+            created_at INTEGER NOT NULL
+        )""",
+        "CREATE INDEX idx_clipboard_created ON clipboard_history(created_at DESC)",
+    ],
+    [  # 5: unified activity history across connections, transfers, clipboard, pairing, permissions, network
+        """CREATE TABLE activity_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts          INTEGER NOT NULL,
+            category    TEXT NOT NULL,
+            event       TEXT NOT NULL,
+            device_id   TEXT NOT NULL DEFAULT '',
+            device_name TEXT NOT NULL DEFAULT '',
+            ip          TEXT NOT NULL DEFAULT '',
+            detail      TEXT NOT NULL DEFAULT '',
+            severity    TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info', 'warning', 'error'))
+        )""",
+        "CREATE INDEX idx_activity_ts ON activity_log(ts DESC)",
+        "CREATE INDEX idx_activity_cat_ts ON activity_log(category, ts DESC)",
+        "CREATE INDEX idx_activity_dev_ts ON activity_log(device_id, ts DESC)",
+    ],
+    [  # 6: user-defined device groups and tags
+        """CREATE TABLE device_groups (
+            group_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            created_at INTEGER NOT NULL
+        )""",
+        """CREATE TABLE device_group_members (
+            group_id INTEGER NOT NULL REFERENCES device_groups(group_id) ON DELETE CASCADE,
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            PRIMARY KEY (group_id, device_id)
+        )""",
+        "CREATE INDEX idx_device_group_members_device ON device_group_members(device_id)",
+        """CREATE TABLE device_tags (
+            device_id TEXT NOT NULL REFERENCES devices(device_id) ON DELETE CASCADE,
+            tag TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (device_id, tag)
+        )""",
+    ],
 ]
 
 

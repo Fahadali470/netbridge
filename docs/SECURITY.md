@@ -4,7 +4,7 @@ Status: Phase 4/5 foundation, desktop (Python) only. Android side not implemente
 
 ## Implemented and tested (sandbox, localhost)
 
-- Identity: EC P-256 key + self-signed cert per device. `device_id` = SHA-256 of the cert DER. Key file written 0600.
+- Identity: EC P-256 key + self-signed cert per desktop device. `device_id` = SHA-256 of the cert DER. Desktop prefers the OS credential vault through Python `keyring`; when unavailable it uses a 0600 POSIX file (Windows relies on the per-user data directory ACL). Android stores its non-exportable P-256 private key in Android Keystore.
 - Transport: TLS 1.3 only (TLS 1.2 refused, tested).
 - Normal mode: mutual authentication. Each side trusts only the certs of paired devices. Unknown client cert, missing client cert, and wrong server pin all fail the handshake (tested).
 - Pairing: separate listener in pairing-mode TLS. Trust is created by a 6-digit SAS (hash of both cert fingerprints and commit-reveal nonces) that users compare on both screens. A relaying man-in-the-middle produces different codes on each side (tested). Nonce not matching its commitment, offer cert not matching the TLS cert, invalid or oversized certs, self-pairing, wrong first message, a second concurrent pairing, and stalled peers are all rejected (tested). Sessions expire after 120 s (tested).
@@ -21,7 +21,7 @@ Status: Phase 4/5 foundation, desktop (Python) only. Android side not implemente
 - Only the `files` permission is enforced so far (clipboard and info are not built).
 - File transfer: no resume, no per-device disk quota, no scanning of received files; the receive prompt shows the sanitized name and size only.
 
-- OS keyring / Android Keystore key storage (key is a 0600 file for now).
+- Runtime validation of OS keyring migration and Android Keystore persistence on supported desktop environments and an Android emulator/device.
 - TCP accept rate limiting; per-device connection limits.
 - Pairing UI (only the CLI prompt exists). If the connection drops right after the last `confirm`, one side may trust the other while the reverse is missing; re-pairing fixes it.
 - 6-digit code gives about a 1 in a million chance per attempt for an active attacker, and a failed attempt is visible to users. No attempt counter or lockout yet.

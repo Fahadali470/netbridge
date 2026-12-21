@@ -1,8 +1,8 @@
 """Device identity: EC P-256 key + self-signed certificate.
 
-device_id = hex SHA-256 of the certificate's DER bytes (the "fingerprint").
-Key file is written with 0600 permissions. OS keyring / Android Keystore
-integration is NOT implemented yet.
+Private keys are stored in the OS credential vault when an available secure
+keyring backend exists. Otherwise they use a 0600 file on POSIX (ACL-protected
+user data directory on Windows). Legacy key files are migrated to keyring.
 """
 
 from __future__ import annotations
@@ -17,6 +17,40 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+KEYRING_SERVICE = "NetBridge/device-identity"
+
+
+def _keyring_username(cert_path: Path) -> str:
+    return hashlib.sha256(str(cert_path.resolve()).encode("utf-8")).hexdigest()
+
+
+def _keyring_get(cert_path: Path) -> bytes | None:
+    try:
+        import keyring
+
+        backend = keyring.get_keyring()
+        if getattr(backend, "priority", 0) <= 0:
+            return None
+        value = keyring.get_password(KEYRING_SERVICE, _keyring_username(cert_path))
+        return value.encode("utf-8") if value else None
+    except Exception:
+        return None
+
+
+def _keyring_set(cert_path: Path, key_pem: bytes) -> bool:
+    try:
+        import keyring
+
+        backend = keyring.get_keyring()
+        if getattr(backend, "priority", 0) <= 0:
+            return False
+        username = _keyring_username(cert_path)
+        keyring.set_password(KEYRING_SERVICE, username, key_pem.decode("utf-8"))
+        # Verify persistence before deleting or skipping the protected file.
+        return keyring.get_password(KEYRING_SERVICE, username) == key_pem.decode("utf-8")
+    except Exception:
+        return False
 
 
 def fingerprint_der(der: bytes) -> str:
@@ -84,12 +118,19 @@ def _generate(name: str) -> Identity:
 def load_or_create(directory: Path, name: str = "device") -> Identity:
     directory.mkdir(parents=True, exist_ok=True)
     cert_p, key_p = directory / "identity.crt", directory / "identity.key"
-    if cert_p.exists() and key_p.exists():
-        cert_pem, key_pem = cert_p.read_bytes(), key_p.read_bytes()
-        return Identity(cert_pem, key_pem, fingerprint_pem(cert_pem))
+    if cert_p.exists():
+        cert_pem = cert_p.read_bytes()
+        key_pem = _keyring_get(cert_p)
+        if key_pem is None and key_p.exists():
+            key_pem = key_p.read_bytes()
+            if _keyring_set(cert_p, key_pem):
+                key_p.unlink()
+        if key_pem is not None:
+            return Identity(cert_pem, key_pem, fingerprint_pem(cert_pem))
     ident = _generate(name)
     cert_p.write_bytes(ident.cert_pem)
-    fd = os.open(key_p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(ident.key_pem)
+    if not _keyring_set(cert_p, ident.key_pem):
+        fd = os.open(key_p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(ident.key_pem)
     return ident

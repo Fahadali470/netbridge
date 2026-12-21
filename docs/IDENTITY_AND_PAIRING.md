@@ -1,6 +1,6 @@
 # Device Identity and Pairing Model
 
-Status: built and tested on desktop. Android implementation not started; it must follow this document.
+Status: desktop pairing is tested. Android now uses an Android Keystore P-256 key with its Keystore-generated certificate, pinned TLS 1.3, and a manual commit/reveal pairing client with user SAS confirmation. Pairing was exercised against a Kali desktop CLI listener through the API 36 emulator: both sides displayed the same SAS and the desktop stored the Android certificate. Android-side paired-row persistence and subsequent file transfer still require end-to-end verification. The identity alias is v2 to authorize the digest mode required by Conscrypt TLS signing; upgrading rotates the Android identity and requires pairing again.
 
 ## Identity
 
@@ -8,8 +8,7 @@ Status: built and tested on desktop. Android implementation not started; it must
   SHA-256 signature, EKU serverAuth + clientAuth).
 - `device_id` = lowercase hex SHA-256 of the certificate DER. It is derived, never chosen or transmitted as a claim
   that is trusted without proof. In `hello`, the claimed id must equal the id of the TLS certificate.
-- The private key never leaves the device. Desktop: 0600 file today, OS keyring planned. Android: Android Keystore
-  (planned). Reinstalling or deleting the key creates a new identity; other devices must pair again.
+- The private key never leaves the device. Desktop uses Python `keyring` with an available OS credential-vault backend and falls back to a 0600 POSIX file (or the per-user Windows data directory) when unavailable. Existing identity files are migrated to keyring when storing and reading the secret succeeds. Android generates/loads a non-exportable P-256 signing key in Android Keystore; the private key is not exportable. Android derives its device ID from SHA-256 of the Keystore-generated X.509 certificate DER. Reinstalling or deleting the key creates a new identity; other devices must pair again.
 - Display name, OS, type and app version are self-reported labels, not identity.
 
 ## Trust states of a remote device

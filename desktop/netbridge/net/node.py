@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from netbridge.net.protocol import MIN_SUPPORTED_VERSION, PROTOCOL_VERSION, Message, ProtocolError
 from netbridge.net.session import Session, SessionClosed
 from netbridge.security.identity import Identity, fingerprint_der, fingerprint_pem
+from netbridge.security.guards import PeerRateLimiter
 from netbridge.security.tls import client_context, server_context
 
 log = logging.getLogger("netbridge.node")
@@ -39,7 +40,10 @@ class Node:
         self._server: asyncio.AbstractServer | None = None
         self._server_ctx: ssl.SSLContext | None = None
         self.on_session: SessionHandler | None = None
+        self.on_security_alert: Callable[[str, str], None] | None = None
         self.port = 0
+        # Callback runs after TLS setup; this bounds accepted app sessions per source IP.
+        self._accept_limiter = PeerRateLimiter(rate_per_sec=2.0, burst=8, max_peers=512)
 
     # ---- trust management -------------------------------------------------
     def trust(self, pem: bytes) -> str:
@@ -126,9 +130,20 @@ class Node:
     async def _accept(self, reader, writer) -> None:
         sess = None
         try:
+            peer = writer.get_extra_info("peername")
+            peer_ip = str(peer[0]) if isinstance(peer, tuple) and peer else "unknown"
+            if not self._accept_limiter.allow(peer_ip):
+                log.warning("rate limited incoming connection from %s", peer_ip)
+                writer.close()
+                return
             fp = _peer_fp(writer)
             if fp is None or not self.is_allowed(fp):
                 log.warning("rejected connection from untrusted/blocked device %s", fp)
+                if self.on_security_alert is not None:
+                    self.on_security_alert(
+                        "untrusted_connection",
+                        f"Rejected untrusted or blocked device ({(fp or 'no-cert')[:12]})",
+                    )
                 writer.close()
                 return
             sess = Session(reader, writer, fp, self.idle_timeout)
@@ -137,6 +152,8 @@ class Node:
                 await self.on_session(sess)
         except (HandshakeError, SessionClosed, ProtocolError, ConnectionError, OSError) as e:
             log.warning("incoming session failed: %s", e)
+            if isinstance(e, (HandshakeError, ProtocolError)) and self.on_security_alert is not None:
+                self.on_security_alert("session_security_error", str(e))
         finally:
             if sess:
                 await sess.close()

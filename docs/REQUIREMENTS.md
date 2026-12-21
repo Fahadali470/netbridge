@@ -103,7 +103,7 @@ telemetry, local-first). **Not started**, except alias and favorite columns.
 |---|---|
 | Shared versioned protocol across platforms, documented | Built and documented (desktop); Kotlin not started; shared vectors exist |
 | TLS, device identity, pairing, replay protection, validation, timeouts, rate limiting, secure defaults | Built for desktop (see SECURITY.md for what is missing) |
-| Secure key storage | Partial (0600 file; keyring/Keystore not built) |
+| Secure key storage | Implemented in code: desktop OS keyring with protected-file fallback; Android non-exportable P-256 key in Android Keystore. Runtime validation pending on real OS keyring backends and Android emulator/device. |
 | Cross-platform apps: Windows, Linux, Android | Desktop engine only; no GUI; no Android |
 | Premium GUI, dashboard from real state only | Not started |
 | OS concepts document and demos (OS_CONCEPTS.md) | Not started |

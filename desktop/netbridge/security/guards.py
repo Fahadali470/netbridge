@@ -50,3 +50,22 @@ class TokenBucket:
             self._tokens -= cost
             return True
         return False
+
+
+class PeerRateLimiter:
+    """Bounded per-IP token buckets for accepted application connections."""
+
+    def __init__(self, rate_per_sec: float = 2.0, burst: int = 8, max_peers: int = 512, clock=time.monotonic):
+        if rate_per_sec <= 0 or burst < 1 or max_peers < 1:
+            raise ValueError("rate, burst, and max_peers must be positive")
+        self.rate_per_sec, self.burst, self.max_peers, self._clock = rate_per_sec, burst, max_peers, clock
+        self._buckets: OrderedDict[str, TokenBucket] = OrderedDict()
+
+    def allow(self, peer: str) -> bool:
+        bucket = self._buckets.pop(peer, None)
+        if bucket is None:
+            while len(self._buckets) >= self.max_peers:
+                self._buckets.popitem(last=False)
+            bucket = TokenBucket(self.rate_per_sec, self.burst, self._clock)
+        self._buckets[peer] = bucket
+        return bucket.allow()

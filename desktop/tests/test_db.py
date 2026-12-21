@@ -35,7 +35,7 @@ def test_upgrade_from_old_version_keeps_data(tmp_path):
     db.close()
     extra = [*MIGRATIONS, ["ALTER TABLE devices ADD COLUMN note TEXT"]]
     db2 = Database(p, migrations=extra)
-    assert db2.version == 2
+    assert db2.version == len(extra)
     row = db2.query("SELECT device_id, note FROM devices")[0]
     assert row["device_id"] == "d" and row["note"] is None
 
@@ -188,3 +188,48 @@ def test_import_legacy_rejects_tampered(tmp_path, store, ids):
     with pytest.raises(DeviceError):
         store.import_legacy_json(legacy)
     assert store.list() == {}
+
+
+def test_transfer_store_and_settings_store(tmp_path, ids):
+    from netbridge.db.settings import SettingsStore
+    from netbridge.db.transfers import TransferStore
+    from netbridge.transfer.engine import TransferState
+
+    db = Database(tmp_path / "nb.db")
+    tstore = TransferStore(db)
+    sstore = SettingsStore(db)
+
+    st1 = TransferState("11111111-1111-1111-1111-111111111111", "photo.png", 2048, "send", ids[1].device_id, "active")
+    st1.bytes_done = 1024
+    tstore.upsert(st1, resumable=True)
+    row = tstore.get(st1.transfer_id)
+    assert row is not None
+    assert row["file_type"] == "Image" and row["mime_type"] == "image/png"
+    assert row["size_human"] == "2.0 KiB" and row["resumable"] is True and row["finished_at"] is None
+
+    st1.state = "done"
+    st1.bytes_done = 2048
+    tstore.upsert(st1, local_path="/tmp/photo.png")
+    row2 = tstore.get(st1.transfer_id)
+    assert row2["state"] == "done" and row2["finished_at"] is not None and row2["local_path"] == "/tmp/photo.png"
+
+    st2 = TransferState(
+        "22222222-2222-2222-2222-222222222222", "archive.tar.gz", 512, "receive", ids[2].device_id, "failed", error="lost"
+    )
+    tstore.upsert(st2)
+    assert len(tstore.list()) == 2
+    assert len(tstore.list(direction="receive", state="failed")) == 1
+    assert tstore.clear(state="failed") == 1
+    assert len(tstore.list()) == 1
+
+    # SettingsStore
+    assert sstore.download_dir(tmp_path / "default_dl") == tmp_path / "default_dl"
+    custom = tmp_path / "custom_dl"
+    assert sstore.set_download_dir(custom) == custom
+    assert sstore.download_dir() == custom
+    sstore.set("theme", "dark")
+    assert sstore.all()["theme"] == "dark"
+    assert sstore.delete("theme") and sstore.get("theme") is None
+    with pytest.raises(ValueError):
+        sstore.set_download_dir("")
+    db.close()
